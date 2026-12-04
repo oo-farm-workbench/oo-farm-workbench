@@ -1,0 +1,1314 @@
+{
+  "synthetic": true,
+  "timezone": "Asia/Taipei",
+  "sources": [
+    {
+      "source_id": "SRC-NEEDS-C21",
+      "customer_id": "C21",
+      "channel": "LINE",
+      "received_at": "2026-12-07T15:30:00+08:00",
+      "raw_text": "12 月8 日請送高麗菜（5 kg／箱）2箱。高麗菜要切絲當午餐配菜，葉球完整的就好。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C21",
+      "menu_use": "蒸飯配清炒高麗菜",
+      "planned_portions": 90,
+      "delivery_date": "2026-12-08",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-A",
+          "product": "高麗菜",
+          "specification": "5 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 10
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C22",
+      "customer_id": "C22",
+      "channel": "PHONE",
+      "received_at": "2026-12-07T15:30:00+08:00",
+      "raw_text": "麻煩十二月8 日送南瓜（2 kg／箱）1箱、玉米筍（1 kg／袋）2袋。南瓜帶皮切片煎，玉米筍同盤。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "香煎蔬菜拼盤",
+      "planned_portions": 45,
+      "delivery_date": "2026-12-08",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-026",
+          "product": "南瓜",
+          "specification": "2 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 2
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-I",
+          "product": "玉米筍",
+          "specification": "1 kg／袋",
+          "quantity": 2,
+          "unit": "袋",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C23",
+      "customer_id": "C23",
+      "channel": "LINE",
+      "received_at": "2026-12-07T15:30:00+08:00",
+      "raw_text": "12 月8 日請送番茄（3 kg／箱）2箱。湯底要用熟一點的番茄。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C23",
+      "menu_use": "番茄湯麵",
+      "planned_portions": 40,
+      "delivery_date": "2026-12-08",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-G",
+          "product": "番茄",
+          "specification": "3 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C24",
+      "customer_id": "C24",
+      "channel": "LINE",
+      "received_at": "2026-12-07T15:30:00+08:00",
+      "raw_text": "12 月8 日請送小黃瓜（2 kg／袋）1袋。吐司要切薄片，粗細接近比較好備料。 請於 05:30–06:30 送到店面櫃台。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C24",
+      "menu_use": "小黃瓜蛋吐司",
+      "planned_portions": 60,
+      "delivery_date": "2026-12-08",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-H",
+          "product": "小黃瓜",
+          "specification": "2 kg／袋",
+          "quantity": 1,
+          "unit": "袋",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C25",
+      "customer_id": "C25",
+      "channel": "FAX",
+      "received_at": "2026-12-07T15:30:00+08:00",
+      "raw_text": "採購單｜12 月8 日到貨｜高麗菜（5 kg／箱）4箱、紅蘿蔔（散裝）4公斤。午餐有兩條出餐線，高麗菜和紅蘿蔔分開交。 請於 06:00–07:00 送到中央廚房收貨區。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "registered_by": "STAFF-01",
+      "menu_use": "團膳午餐雙色配菜",
+      "planned_portions": 240,
+      "delivery_date": "2026-12-08",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-A",
+          "product": "高麗菜",
+          "specification": "5 kg／箱",
+          "quantity": 4,
+          "unit": "箱",
+          "quantity_kg": 20
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-F",
+          "product": "紅蘿蔔",
+          "specification": "散裝",
+          "quantity": 4,
+          "unit": "公斤",
+          "quantity_kg": 4
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C26",
+      "customer_id": "C26",
+      "channel": "LINE",
+      "received_at": "2026-12-08T15:30:00+08:00",
+      "raw_text": "12 月9 日請送地瓜（5 kg／箱）1箱。地瓜會切塊烤，把泥土刷掉就可以。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C26",
+      "menu_use": "烤地瓜餐盒",
+      "planned_portions": 60,
+      "delivery_date": "2026-12-09",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-J",
+          "product": "地瓜",
+          "specification": "5 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 5
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C27",
+      "customer_id": "C27",
+      "channel": "PHONE",
+      "received_at": "2026-12-08T15:30:00+08:00",
+      "raw_text": "麻煩十二月9 日送小白菜（1 kg／袋）2袋。小白菜要切碎下粥，請早上送到。 請於 05:30–06:30 送到店面櫃台。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "青菜瘦肉粥",
+      "planned_portions": 55,
+      "delivery_date": "2026-12-09",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-D",
+          "product": "小白菜",
+          "specification": "1 kg／袋",
+          "quantity": 2,
+          "unit": "袋",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C28",
+      "customer_id": "C28",
+      "channel": "LINE",
+      "received_at": "2026-12-08T15:30:00+08:00",
+      "raw_text": "12 月9 日請送茄子（3 kg／箱）1箱。晚餐做三杯茄子，希望大小接近。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C28",
+      "menu_use": "三杯茄子",
+      "planned_portions": 30,
+      "delivery_date": "2026-12-09",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-027",
+          "product": "茄子",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C29",
+      "customer_id": "C29",
+      "channel": "LINE",
+      "received_at": "2026-12-08T15:30:00+08:00",
+      "raw_text": "12 月9 日請送高麗菜（3 kg／箱）2箱、玉米筍（1 kg／袋）2袋。高麗菜和玉米筍要配兩人鍋。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C29",
+      "menu_use": "雙人鍋蔬菜盤",
+      "planned_portions": 50,
+      "delivery_date": "2026-12-09",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-B",
+          "product": "高麗菜",
+          "specification": "3 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 6
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-I",
+          "product": "玉米筍",
+          "specification": "1 kg／袋",
+          "quantity": 2,
+          "unit": "袋",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C30",
+      "customer_id": "C30",
+      "channel": "PHONE",
+      "received_at": "2026-12-08T15:30:00+08:00",
+      "raw_text": "明天的炒青菜先幫我送兩箱。",
+      "status": "received",
+      "review_status": "待詢問",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "炒時蔬",
+      "planned_portions": 60,
+      "delivery_date": "2026-12-09",
+      "requested_items": [],
+      "follow_up": "請確認青菜品項及每箱規格。"
+    },
+    {
+      "source_id": "SRC-NEEDS-C31",
+      "customer_id": "C31",
+      "channel": "LINE",
+      "received_at": "2026-12-09T15:30:00+08:00",
+      "raw_text": "12 月10 日請送空心菜（2 kg／箱）3箱。午餐便當配菜要炒空心菜。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C31",
+      "menu_use": "蒜炒空心菜便當",
+      "planned_portions": 70,
+      "delivery_date": "2026-12-10",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-018",
+          "product": "空心菜",
+          "specification": "2 kg／箱",
+          "quantity": 3,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C32",
+      "customer_id": "C32",
+      "channel": "PHONE",
+      "received_at": "2026-12-09T15:30:00+08:00",
+      "raw_text": "12 月10 日要到貨。白蘿蔔先來一箱，煮湯用，秤完再告訴我重量。",
+      "status": "received",
+      "review_status": "待詢問",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "蘿蔔清湯麵",
+      "planned_portions": 70,
+      "delivery_date": "2026-12-10",
+      "requested_items": [],
+      "follow_up": "變動重量箱已知為 1 箱，請取得實秤公斤數。"
+    },
+    {
+      "source_id": "SRC-NEEDS-C33",
+      "customer_id": "C33",
+      "channel": "LINE",
+      "received_at": "2026-12-09T15:30:00+08:00",
+      "raw_text": "12 月10 日請送香蕉（5 kg／箱）1箱。香蕉要當天能切片拌優格的熟度。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C33",
+      "menu_use": "香蕉優格杯",
+      "planned_portions": 50,
+      "delivery_date": "2026-12-10",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-K",
+          "product": "香蕉",
+          "specification": "5 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 5
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C34",
+      "customer_id": "C34",
+      "channel": "LINE",
+      "received_at": "2026-12-09T15:30:00+08:00",
+      "raw_text": "12 月10 日請送鳳梨（6 kg／箱）1箱。鳳梨切塊配蝦球，早上先送廚房。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C34",
+      "menu_use": "鳳梨蝦球",
+      "planned_portions": 60,
+      "delivery_date": "2026-12-10",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-M",
+          "product": "鳳梨",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C35",
+      "customer_id": "C35",
+      "channel": "PHONE",
+      "received_at": "2026-12-09T15:30:00+08:00",
+      "raw_text": "麻煩十二月10 日送番茄（3 kg／箱）1箱、小黃瓜（2 kg／袋）1袋。做生菜配料，兩種請分袋放。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "番茄小黃瓜沙拉",
+      "planned_portions": 45,
+      "delivery_date": "2026-12-10",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-G",
+          "product": "番茄",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-H",
+          "product": "小黃瓜",
+          "specification": "2 kg／袋",
+          "quantity": 1,
+          "unit": "袋",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C36",
+      "customer_id": "C36",
+      "channel": "LINE",
+      "received_at": "2026-12-10T15:30:00+08:00",
+      "raw_text": "12 月11 日請送馬鈴薯（6 kg／箱）1箱、紅蘿蔔（散裝）2公斤。馬鈴薯和紅蘿蔔一起燉，馬鈴薯選中型。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C36",
+      "menu_use": "馬鈴薯蔬菜咖哩",
+      "planned_portions": 65,
+      "delivery_date": "2026-12-11",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-025",
+          "product": "馬鈴薯",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-F",
+          "product": "紅蘿蔔",
+          "specification": "散裝",
+          "quantity": 2,
+          "unit": "公斤",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C37",
+      "customer_id": "C37",
+      "channel": "PHONE",
+      "received_at": "2026-12-10T15:30:00+08:00",
+      "raw_text": "麻煩十二月11 日送絲瓜（5 kg／箱）1箱。絲瓜整條收，廚房自己切。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "絲瓜燴蛋",
+      "planned_portions": 45,
+      "delivery_date": "2026-12-11",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-031",
+          "product": "絲瓜",
+          "specification": "5 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 5
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C38",
+      "customer_id": "C38",
+      "channel": "LINE",
+      "received_at": "2026-12-10T15:30:00+08:00",
+      "raw_text": "明天火鍋的高麗菜要兩箱，幫我排一下。",
+      "status": "received",
+      "review_status": "待詢問",
+      "event_id": "EV-NEEDS-C38",
+      "menu_use": "鍋底高麗菜",
+      "planned_portions": 65,
+      "delivery_date": "2026-12-11",
+      "requested_items": [],
+      "follow_up": "高麗菜有每箱 3 kg 與 5 kg，請確認規格。"
+    },
+    {
+      "source_id": "SRC-NEEDS-C39",
+      "customer_id": "C39",
+      "channel": "LINE",
+      "received_at": "2026-12-10T15:30:00+08:00",
+      "raw_text": "12 月11 日請送香蕉（5 kg／箱）1箱。香蕉要熟軟，這批要壓成泥做蛋糕。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C39",
+      "menu_use": "香蕉磅蛋糕",
+      "planned_portions": 80,
+      "delivery_date": "2026-12-11",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-K",
+          "product": "香蕉",
+          "specification": "5 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 5
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C40",
+      "customer_id": "C40",
+      "channel": "PHONE",
+      "received_at": "2026-12-10T15:30:00+08:00",
+      "raw_text": "麻煩十二月11 日送檸檬（3 kg／箱）1箱。檸檬要連皮切片泡茶。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "檸檬冷泡茶",
+      "planned_portions": 100,
+      "delivery_date": "2026-12-11",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-041",
+          "product": "檸檬",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C41",
+      "customer_id": "C41",
+      "channel": "LINE",
+      "received_at": "2026-12-11T15:30:00+08:00",
+      "raw_text": "12 月12 日請送芥藍（6 kg／箱）1箱。芥藍做午餐配菜，梗葉都會用。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C41",
+      "menu_use": "芥藍雙拼餐盒",
+      "planned_portions": 70,
+      "delivery_date": "2026-12-12",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-020",
+          "product": "芥藍",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C42",
+      "customer_id": "C42",
+      "channel": "PHONE",
+      "received_at": "2026-12-11T15:30:00+08:00",
+      "raw_text": "麻煩十二月12 日送番茄（3 kg／箱）2箱、青椒（3 kg／箱）1箱。番茄熬醬，青椒切圈做配料。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "鮮番茄青椒披薩",
+      "planned_portions": 55,
+      "delivery_date": "2026-12-12",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-G",
+          "product": "番茄",
+          "specification": "3 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 6
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-028",
+          "product": "青椒",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C43",
+      "customer_id": "C43",
+      "channel": "LINE",
+      "received_at": "2026-12-11T15:30:00+08:00",
+      "raw_text": "12 月12 日請送南瓜（2 kg／箱）2箱、甜玉米（2 kg／箱）2箱。南瓜和甜玉米都放在菜盤裡。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C43",
+      "menu_use": "南瓜玉米蔬食鍋",
+      "planned_portions": 40,
+      "delivery_date": "2026-12-12",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-026",
+          "product": "南瓜",
+          "specification": "2 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 4
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-030",
+          "product": "甜玉米",
+          "specification": "2 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 4
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C44",
+      "customer_id": "C44",
+      "channel": "LINE",
+      "received_at": "2026-12-11T15:30:00+08:00",
+      "raw_text": "12 月12 日請送四季豆（6 kg／箱）1箱。四季豆要切段清炒。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C44",
+      "menu_use": "四季豆配菜便當",
+      "planned_portions": 70,
+      "delivery_date": "2026-12-12",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-029",
+          "product": "四季豆",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C45",
+      "customer_id": "C45",
+      "channel": "PHONE",
+      "received_at": "2026-12-11T15:30:00+08:00",
+      "raw_text": "麻煩十二月12 日送馬鈴薯（6 kg／箱）1箱。馬鈴薯要打成濃湯，外觀不拘。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "根莖蔬菜濃湯",
+      "planned_portions": 60,
+      "delivery_date": "2026-12-12",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-025",
+          "product": "馬鈴薯",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C46",
+      "customer_id": "C46",
+      "channel": "FAX",
+      "received_at": "2026-12-12T15:30:00+08:00",
+      "raw_text": "採購單｜12 月13 日到貨｜地瓜（5 kg／箱）3箱、青江菜（2 kg／袋）4袋。地瓜拌飯、青江菜另炒，各送一區備料。 請於 06:00–07:00 送到中央廚房收貨區。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "registered_by": "STAFF-01",
+      "menu_use": "地瓜飯與炒時蔬",
+      "planned_portions": 200,
+      "delivery_date": "2026-12-13",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-J",
+          "product": "地瓜",
+          "specification": "5 kg／箱",
+          "quantity": 3,
+          "unit": "箱",
+          "quantity_kg": 15
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-C",
+          "product": "青江菜",
+          "specification": "2 kg／袋",
+          "quantity": 4,
+          "unit": "袋",
+          "quantity_kg": 8
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C47",
+      "customer_id": "C47",
+      "channel": "PHONE",
+      "received_at": "2026-12-12T15:30:00+08:00",
+      "raw_text": "麻煩十二月13 日送柳橙（5 kg／箱）2箱。這批要榨汁，請挑成熟的。 請於 05:30–06:30 送到店面櫃台。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "鮮榨柳橙汁",
+      "planned_portions": 35,
+      "delivery_date": "2026-12-13",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-N",
+          "product": "柳橙",
+          "specification": "5 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 10
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C48",
+      "customer_id": "C48",
+      "channel": "LINE",
+      "received_at": "2026-12-12T15:30:00+08:00",
+      "raw_text": "12 月13 日請送芹菜（2 kg／箱）1箱。芹菜切丁配豆乾，留梗即可。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C48",
+      "menu_use": "芹菜炒豆乾",
+      "planned_portions": 35,
+      "delivery_date": "2026-12-13",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-021",
+          "product": "芹菜",
+          "specification": "2 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C49",
+      "customer_id": "C49",
+      "channel": "LINE",
+      "received_at": "2026-12-12T15:30:00+08:00",
+      "raw_text": "12 月13 日請送青江菜（2 kg／袋）1袋。每碗配幾片青江菜，麻煩早點到。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C49",
+      "menu_use": "青江菜湯麵",
+      "planned_portions": 50,
+      "delivery_date": "2026-12-13",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-C",
+          "product": "青江菜",
+          "specification": "2 kg／袋",
+          "quantity": 1,
+          "unit": "袋",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C50",
+      "customer_id": "C50",
+      "channel": "PHONE",
+      "received_at": "2026-12-12T15:30:00+08:00",
+      "raw_text": "麻煩十二月13 日送芭樂（3 kg／箱）1箱。芭樂當天切盒，要清脆的。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "芭樂水果盒",
+      "planned_portions": 35,
+      "delivery_date": "2026-12-13",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-L",
+          "product": "芭樂",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C51",
+      "customer_id": "C51",
+      "channel": "LINE",
+      "received_at": "2026-12-13T15:30:00+08:00",
+      "raw_text": "12 月14 日請送南瓜（2 kg／箱）2箱。南瓜帶皮蒸，外皮要完整。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C51",
+      "menu_use": "蒸南瓜",
+      "planned_portions": 35,
+      "delivery_date": "2026-12-14",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-026",
+          "product": "南瓜",
+          "specification": "2 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 4
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C52",
+      "customer_id": "C52",
+      "channel": "PHONE",
+      "received_at": "2026-12-13T15:30:00+08:00",
+      "raw_text": "麻煩十二月14 日送高麗菜（5 kg／箱）2箱。午餐客多，這批高麗菜要全部備完。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "炒高麗菜飯盒",
+      "planned_portions": 90,
+      "delivery_date": "2026-12-14",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-A",
+          "product": "高麗菜",
+          "specification": "5 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 10
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C53",
+      "customer_id": "C53",
+      "channel": "LINE",
+      "received_at": "2026-12-13T15:30:00+08:00",
+      "raw_text": "12 月14 日請送地瓜（5 kg／箱）1箱。地瓜切丁熬粥，大條也能收。 請於 05:30–06:30 送到店面櫃台。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C53",
+      "menu_use": "地瓜粥",
+      "planned_portions": 65,
+      "delivery_date": "2026-12-14",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-J",
+          "product": "地瓜",
+          "specification": "5 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 5
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C54",
+      "customer_id": "C54",
+      "channel": "LINE",
+      "received_at": "2026-12-13T15:30:00+08:00",
+      "raw_text": "12 月14 日請送番茄（3 kg／箱）1箱。番茄炒蛋用，請送紅熟的。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C54",
+      "menu_use": "番茄炒蛋",
+      "planned_portions": 40,
+      "delivery_date": "2026-12-14",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-G",
+          "product": "番茄",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C55",
+      "customer_id": "C55",
+      "channel": "PHONE",
+      "received_at": "2026-12-13T15:30:00+08:00",
+      "raw_text": "麻煩十二月14 日送番茄（3 kg／箱）2箱、洋蔥（6 kg／箱）1箱。番茄和洋蔥要炒成焗飯底醬。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "番茄洋蔥焗飯",
+      "planned_portions": 65,
+      "delivery_date": "2026-12-14",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-G",
+          "product": "番茄",
+          "specification": "3 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 6
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-024",
+          "product": "洋蔥",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C56",
+      "customer_id": "C56",
+      "channel": "LINE",
+      "received_at": "2026-12-14T15:30:00+08:00",
+      "raw_text": "12 月15 日請送白蘿蔔（變動重量箱）1箱，實秤 5.4 kg。照剛秤好的重量開單，這箱要熬清湯。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C56",
+      "menu_use": "白蘿蔔清湯",
+      "planned_portions": 55,
+      "delivery_date": "2026-12-15",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-E",
+          "product": "白蘿蔔",
+          "specification": "變動重量箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 5.4
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C57",
+      "customer_id": "C57",
+      "channel": "PHONE",
+      "received_at": "2026-12-14T15:30:00+08:00",
+      "raw_text": "麻煩十二月15 日送地瓜葉（6 kg／箱）1箱、空心菜（2 kg／箱）3箱。地瓜葉和空心菜分兩盤出餐。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "兩道午餐時蔬",
+      "planned_portions": 130,
+      "delivery_date": "2026-12-15",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-019",
+          "product": "地瓜葉",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-018",
+          "product": "空心菜",
+          "specification": "2 kg／箱",
+          "quantity": 3,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C58",
+      "customer_id": "C58",
+      "channel": "LINE",
+      "received_at": "2026-12-14T15:30:00+08:00",
+      "raw_text": "12 月15 日要到貨。地瓜五公斤裝麻煩再送，箱數等我盤完回覆。",
+      "status": "received",
+      "review_status": "待詢問",
+      "event_id": "EV-NEEDS-C58",
+      "menu_use": "蒸地瓜餐盒",
+      "planned_portions": 60,
+      "delivery_date": "2026-12-15",
+      "requested_items": [],
+      "follow_up": "請確認 5 kg 裝地瓜需要幾箱。"
+    },
+    {
+      "source_id": "SRC-NEEDS-C59",
+      "customer_id": "C59",
+      "channel": "LINE",
+      "received_at": "2026-12-14T15:30:00+08:00",
+      "raw_text": "12 月15 日請送紅肉火龍果（3 kg／箱）1箱。火龍果另外裝，現場切丁才不會染色。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C59",
+      "menu_use": "火龍果水果沙拉",
+      "planned_portions": 35,
+      "delivery_date": "2026-12-15",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-O",
+          "product": "紅肉火龍果",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C60",
+      "customer_id": "C60",
+      "channel": "PHONE",
+      "received_at": "2026-12-14T15:30:00+08:00",
+      "raw_text": "麻煩十二月15 日送青蔥（3 kg／箱）1箱。青蔥要熬一鍋蔥油，蔥白也要留。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "蔥油拌麵",
+      "planned_portions": 130,
+      "delivery_date": "2026-12-15",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-022",
+          "product": "青蔥",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C61",
+      "customer_id": "C61",
+      "channel": "LINE",
+      "received_at": "2026-12-15T15:30:00+08:00",
+      "raw_text": "12 月16 日請送甜玉米（2 kg／箱）2箱。甜玉米要剝粒炒飯糰內餡。 請於 05:30–06:30 送到店面櫃台。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C61",
+      "menu_use": "玉米蔬菜飯糰",
+      "planned_portions": 80,
+      "delivery_date": "2026-12-16",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-030",
+          "product": "甜玉米",
+          "specification": "2 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 4
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C62",
+      "customer_id": "C62",
+      "channel": "PHONE",
+      "received_at": "2026-12-15T15:30:00+08:00",
+      "raw_text": "麻煩十二月16 日送南瓜（2 kg／箱）2箱、四季豆（6 kg／箱）1箱。南瓜切片，四季豆作配菜。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "香煎南瓜與四季豆",
+      "planned_portions": 60,
+      "delivery_date": "2026-12-16",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-026",
+          "product": "南瓜",
+          "specification": "2 kg／箱",
+          "quantity": 2,
+          "unit": "箱",
+          "quantity_kg": 4
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-029",
+          "product": "四季豆",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C63",
+      "customer_id": "C63",
+      "channel": "LINE",
+      "received_at": "2026-12-15T15:30:00+08:00",
+      "raw_text": "12 月16 日請送洋蔥（6 kg／箱）1箱。洋蔥要慢炒，整箱一起收。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C63",
+      "menu_use": "洋蔥濃湯",
+      "planned_portions": 45,
+      "delivery_date": "2026-12-16",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-024",
+          "product": "洋蔥",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C64",
+      "customer_id": "C64",
+      "channel": "LINE",
+      "received_at": "2026-12-15T15:30:00+08:00",
+      "raw_text": "12 月16 日請送木瓜（4 kg／箱）1箱。木瓜要打豆乳，請送能當天打的熟度。 請於 05:30–06:30 送到店面櫃台。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C64",
+      "menu_use": "木瓜豆乳",
+      "planned_portions": 40,
+      "delivery_date": "2026-12-16",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-P",
+          "product": "木瓜",
+          "specification": "4 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 4
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C65",
+      "customer_id": "C65",
+      "channel": "PHONE",
+      "received_at": "2026-12-15T15:30:00+08:00",
+      "raw_text": "麻煩十二月16 日送菠菜（6 kg／箱）1箱。菠菜作晚餐熱菜，請整箱交廚房。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "蒜香炒菠菜",
+      "planned_portions": 55,
+      "delivery_date": "2026-12-16",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-017",
+          "product": "菠菜",
+          "specification": "6 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 6
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C66",
+      "customer_id": "C66",
+      "channel": "FAX",
+      "received_at": "2026-12-16T15:30:00+08:00",
+      "raw_text": "採購單｜12 月17 日到貨｜地瓜（5 kg／箱）3箱、芭樂（3 kg／箱）5箱。地瓜蒸熟，芭樂切片供午餐用。 請於 06:00–07:00 送到中央廚房收貨區。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "registered_by": "STAFF-01",
+      "menu_use": "地瓜午餐配團膳水果",
+      "planned_portions": 220,
+      "delivery_date": "2026-12-17",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-J",
+          "product": "地瓜",
+          "specification": "5 kg／箱",
+          "quantity": 3,
+          "unit": "箱",
+          "quantity_kg": 15
+        },
+        {
+          "line_no": 2,
+          "sku_id": "SKU-L",
+          "product": "芭樂",
+          "specification": "3 kg／箱",
+          "quantity": 5,
+          "unit": "箱",
+          "quantity_kg": 15
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C67",
+      "customer_id": "C67",
+      "channel": "PHONE",
+      "received_at": "2026-12-16T15:30:00+08:00",
+      "raw_text": "麻煩十二月17 日送小白菜（1 kg／袋）2袋。鍋燒麵要配小白菜，請分袋送。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "小白菜鍋燒麵",
+      "planned_portions": 50,
+      "delivery_date": "2026-12-17",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-D",
+          "product": "小白菜",
+          "specification": "1 kg／袋",
+          "quantity": 2,
+          "unit": "袋",
+          "quantity_kg": 2
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C68",
+      "customer_id": "C68",
+      "channel": "LINE",
+      "received_at": "2026-12-16T15:30:00+08:00",
+      "raw_text": "紅蘿蔔散裝五公斤，等學校通知再跟你說哪天送。",
+      "status": "received",
+      "review_status": "待詢問",
+      "event_id": "EV-NEEDS-C68",
+      "menu_use": "季節配菜便當",
+      "planned_portions": 85,
+      "delivery_date": null,
+      "requested_items": [],
+      "follow_up": "品項與 5 kg 數量已知，請確認交貨日。"
+    },
+    {
+      "source_id": "SRC-NEEDS-C69",
+      "customer_id": "C69",
+      "channel": "LINE",
+      "received_at": "2026-12-16T15:30:00+08:00",
+      "raw_text": "12 月17 日請送苦瓜（3 kg／箱）1箱。苦瓜去籽切片，尺寸大點沒關係。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "event_id": "EV-NEEDS-C69",
+      "menu_use": "苦瓜炒蛋",
+      "planned_portions": 32,
+      "delivery_date": "2026-12-17",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-032",
+          "product": "苦瓜",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    },
+    {
+      "source_id": "SRC-NEEDS-C70",
+      "customer_id": "C70",
+      "channel": "PHONE",
+      "received_at": "2026-12-16T15:30:00+08:00",
+      "raw_text": "麻煩十二月17 日送青椒（3 kg／箱）1箱。青椒要切絲配肉，請送整箱。 請於 07:00–09:00 送到廚房收貨口。",
+      "status": "received",
+      "review_status": "可送覆核",
+      "transcribed_by": "STAFF-01",
+      "menu_use": "青椒炒肉絲",
+      "planned_portions": 50,
+      "delivery_date": "2026-12-17",
+      "requested_items": [
+        {
+          "line_no": 1,
+          "sku_id": "SKU-028",
+          "product": "青椒",
+          "specification": "3 kg／箱",
+          "quantity": 1,
+          "unit": "箱",
+          "quantity_kg": 3
+        }
+      ],
+      "follow_up": null
+    }
+  ]
+}
