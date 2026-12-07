@@ -132,8 +132,19 @@ function shipmentCheck() {
   else if (scanned && product && scanned !== product.barcode) problem = "掃到的條碼與訂單規格不符，請換貨後重拍。";
   else if (order && get("shipQty").value && Number(get("shipQty").value) !== Number(order.quantity)) problem = "實出數量與訂單不符。";
   else if (weighted && get("shipWeight").value && Number(get("shipWeight").value) !== Number(order.quantity_kg)) problem = "實秤重量與訂單不符。";
+  get("shipQty").step = isWholeUnit(product) ? "1" : "0.001";
+  get("shipQty").min = isWholeUnit(product) ? "1" : "0.001";
   get("shipSubmit").disabled = shipping || !order || !scanned || !!problem || !shipForm.checkValidity();
   shipMessage(problem || (scanned && order ? "條碼核對通過，請確認實出量與批次。" : ""), !!problem);
+  let blocker = "";
+  if (!order) blocker = "還不能出貨：目前沒有已預留的訂單。請先在 ① 訂單覆核按「確認並預留」。";
+  else if (!shipmentPhoto) blocker = "還不能出貨：請上傳或拍攝貨品標籤照片，或按「試掃這張訂單的範例標籤」。";
+  else if (problem) blocker = "還不能出貨：" + problem;
+  else if (!get("shipLot").validity.valid) blocker = "還不能出貨：請填批次編號（照標籤上印的「批次」）。";
+  else if (!get("shipQty").validity.valid) blocker = "還不能出貨：請填實出數量，應為 " + Number(order.quantity) + " " + product.source_unit + "。";
+  else if (!get("shipOperator").value.trim()) blocker = "還不能出貨：請填確認人姓名。";
+  else if (!get("shipWeight").validity.valid) blocker = "還不能出貨：這個商品要實秤，請填實秤重量（kg）。";
+  showHint("shipHint", shipping ? "" : blocker);
 }
 
 document.addEventListener("farm:state", event => {

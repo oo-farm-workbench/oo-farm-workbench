@@ -103,6 +103,9 @@ function validateReceipt() {
   get("receiptWeightLabel").hidden = !weighted;
   get("receiptWeight").required = weighted;
   get("receiptQtyLabel").textContent = product ? "實收數量（" + product.source_unit + "）" : "實收數量";
+  const qty = get("receiptQty");
+  qty.step = isWholeUnit(product) ? "1" : "0.001";
+  qty.min = isWholeUnit(product) ? "1" : "0.001";
   const ready = !!product && scanned === product.barcode;
   let status = "請掃描進貨標籤。";
   if (receiptEvidence) {
@@ -114,6 +117,23 @@ function validateReceipt() {
   get("receiptScanned").textContent = status;
   get("receiptScanned").classList.toggle("error", !!receiptEvidence && !ready);
   get("receiptSubmit").disabled = receiptSaving || !ready || !receiptForm.checkValidity();
+  showHint("receiptHint", receiptSaving ? "" : receiptBlocker(product, scanned, ready));
+}
+// 說明「確認進貨並入庫」為什麼還不能按。
+function receiptBlocker(product, scanned, ready) {
+  if (!product) return "還不能入庫：請先選「預計入庫商品」。";
+  if (!receiptEvidence) return "還不能入庫：請按「選擇檔案」或「試掃此商品的範例標籤」讀取進貨標籤。";
+  if (!scanned) return "還不能入庫：照片讀不到條碼，請換一張清楚的標籤照片。";
+  if (!ready) return "還不能入庫：掃到的條碼和選取的商品不同，請確認商品或重新掃描。";
+  if (!get("receiptLot").validity.valid) return "還不能入庫：請填批次編號（英數、連字號或底線），照標籤上印的填。";
+  const qty = get("receiptQty");
+  if (!qty.validity.valid) {
+    return isWholeUnit(product) ? "還不能入庫：實收數量請填整數（以整" + product.source_unit + "計）。"
+      : "還不能入庫：請填實收數量（0.001 到 999999）。";
+  }
+  if (!get("receiptOperator").value.trim()) return "還不能入庫：請填確認人姓名。";
+  if (!get("receiptWeight").validity.valid) return "還不能入庫：這個商品要實秤，請填實收總重量（kg）。";
+  return "";
 }
 
 document.addEventListener("farm:state", ({detail}) => {
