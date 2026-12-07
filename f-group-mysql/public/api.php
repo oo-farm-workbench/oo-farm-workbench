@@ -126,7 +126,9 @@ function postShipment(PDO $db, string $orderId, array $input): void {
 try {
     if (!isLocalWorkbenchRequest()) {
         http_response_code(403);
-        echo '{"error":"請從 localhost 農產工作台操作。"}';
+        $hosts = array_filter(array_map('trim', explode(',', (string)getenv('OO_FARM_LOCAL_HOST'))));
+        $url = 'http://' . ($hosts ? reset($hosts) : '127.0.0.1');
+        echo json_encode(['error' => '請用 ' . $url . ' 開啟農產工作台。'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         exit;
     }
     $db = connectFarmDatabase();

@@ -28,7 +28,7 @@ services:
       OO_FARM_DB_DSN: "mysql:host=db;dbname=oo_farm_demo;charset=utf8mb4"
       OO_FARM_DB_USER: oo_farm
       OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
-      OO_FARM_LOCAL_HOST: 127.0.0.1:${OO_FARM_PORT:-8787}
+      OO_FARM_LOCAL_HOST: 127.0.0.1:${OO_FARM_PORT:-8787},localhost:${OO_FARM_PORT:-8787}
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
     ports:

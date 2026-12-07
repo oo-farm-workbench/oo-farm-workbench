@@ -20,7 +20,9 @@ function isLocalWorkbenchRequest(): bool {
     $configuredHost = getenv('OO_FARM_LOCAL_HOST');
     if ($configuredHost) {
         // Docker publishes the workbench port on the host loopback interface.
-        if ($host !== $configuredHost) return false;
+        // Accept a comma-separated list, e.g. "127.0.0.1:8787,localhost:8787".
+        $allowed = array_filter(array_map('trim', explode(',', $configuredHost)));
+        if (!in_array(strtolower($host), array_map('strtolower', $allowed), true)) return false;
     } elseif (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
         || !preg_match('/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/Di', $host)) {
         return false;
