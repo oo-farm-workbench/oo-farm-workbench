@@ -45,9 +45,12 @@ function loadState(state) {
   }
   for (const order of state.orders) {
     orders.set(order.id, {...order, weight: order.quantity_kg,
-      source: order.channel === "PHONE" ? phone.source_id : order.id});
+      source: order.id === line.source_id && order.channel === "PHONE" ? phone.source_id : order.id});
   }
-  liveSources = (state.line_sources ?? []).map(source => ({...source, channel:"LINE", live:true}));
+  liveSources = [
+    ...(state.line_sources ?? []).map(source => ({...source, channel:"LINE", live:true})),
+    ...(state.phone_sources ?? []).map(source => ({...source, channel:"PHONE", live:true})),
+  ].sort((a,b) => b.received_at.localeCompare(a.received_at));
   if (selected.live) selected = liveSources.find(source => source.source_id === selected.source_id) ?? line;
   customers = state.customers ?? master.customers;
   get("orderCustomer").replaceChildren(new Option("請選擇訂購客戶", ""),
@@ -110,7 +113,7 @@ function render() {
     button.className = "source";
     button.setAttribute("aria-pressed", String(source === selected));
     const channel = document.createElement("small");
-    channel.textContent = source.live ? "LINE · " + source.received_at.slice(0, 16)
+    channel.textContent = source.live ? (source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE · " + source.received_at.slice(0, 16))
       : ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真"})[source.channel];
     const original = document.createElement("strong");
     const raw = source.unsent_at ? "客戶已收回這則 LINE 訊息。" : source.raw_text;
@@ -130,10 +133,16 @@ function render() {
     return button;
   }));
   const customer = customers.find(item => item.customer_id === selected.customer_id);
-  const origin = selected.live ? "LINE · " + selected.received_at.slice(0, 16) : selected.source_id;
+  const isAudio = selected.live && selected.channel === "PHONE";
+  const origin = isAudio ? "電話錄音 · " + selected.call_date
+    : selected.live ? "LINE · " + selected.received_at.slice(0, 16) : selected.source_id;
   const sender = selected.sender_code ? " · 聯絡代碼 " + selected.sender_code : "";
   get("metadata").textContent = (customer?.display_name ?? "請選擇客戶") + " · " + origin + sender;
   get("original").textContent = selected.unsent_at ? "客戶已收回這則 LINE 訊息。" : selected.raw_text;
+  const shownQuantity = isAudio && selected.quantity && selected.source_unit
+    ? "辨識的數量：" + Number(selected.quantity) + " " + selected.source_unit + "。 " : "";
+  get("voiceReviewNote").hidden = !isAudio;
+  get("voiceReviewNote").textContent = isAudio ? shownQuantity + selected.review_note : "";
   get("orderCustomerField").hidden = !selected.live;
   get("orderCustomer").disabled = !selected.live || !!selected.unsent_at || order?.status === "shipped";
   get("orderCustomer").value = selected.customer_id ?? "";
@@ -144,7 +153,9 @@ function render() {
     get("original").append(image);
   }
   const draft = selected === phone && order?.source !== phone.source_id ? drafts[phone.source_id]
-    : order ?? drafts[selected.source_id] ?? {};
+    : order ?? drafts[selected.source_id] ?? (isAudio
+      ? {...selected, quantity:products.get(selected.sku)?.source_unit === selected.source_unit ? selected.quantity : ""}
+      : {});
   get("sku").value = draft.sku ?? "";
   get("quantity").value = draft.quantity ?? "";
   get("date").value = draft.date ?? "";
@@ -185,7 +196,7 @@ async function save(data, message) {
 get("review").addEventListener("submit", event => {
   event.preventDefault();
   const messages = {
-    orderCustomer: "請先選擇這筆 LINE 訊息對應的客戶。",
+    orderCustomer: "請先選擇這筆需求對應的客戶。",
     sku: "請先選擇商品與包裝規格，例如「高麗菜 · 5 kg／箱」。",
     quantity: "請輸入有效的訂購數量，必須介於 0.001 到 999999，最多三位小數。",
     date: "請填寫有效的交貨日期，例如 2026-12-08。",

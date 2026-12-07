@@ -13,7 +13,7 @@ function state(PDO $db): array {
         l.quantity_kg, o.delivery_date AS date, o.channel, o.status
         FROM orders o JOIN order_lines l USING(order_id)
         WHERE o.status IN ('reserved','shipped')
-        AND (o.source_id LIKE 'SRC-DEMO-%' OR o.source_id LIKE 'SRC-LINE-%')")->fetchAll();
+        AND (o.source_id LIKE 'SRC-DEMO-%' OR o.source_id LIKE 'SRC-LINE-%' OR o.source_id LIKE 'SRC-PHONE-%')")->fetchAll();
     $shipments = $db->query("SELECT s.order_id, s.sku_id, s.lot_reference, s.quantity, s.quantity_kg,
         s.operator_name, s.shipped_at FROM shipments s ORDER BY s.shipped_at DESC")->fetchAll();
     $receipts = $db->query("SELECT receipt_id, sku_id, lot_reference, quantity, quantity_kg,
@@ -23,8 +23,13 @@ function state(PDO $db): array {
         FROM line_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
         WHERE i.unsent_at IS NULL OR o.status IN ('reserved','shipped')
         ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
+    $phoneSources = $db->query("SELECT i.source_id, i.raw_text, i.received_at, i.call_date,
+        COALESCE(o.customer_id, i.customer_id) AS customer_id, i.sku_id AS sku, i.quantity, i.source_unit,
+        i.weight_kg AS weight, i.delivery_date AS date, i.review_note
+        FROM phone_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
+        ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
     return ['products' => $products, 'orders' => $orders, 'shipments' => $shipments, 'receipts' => $receipts,
-        'customers' => $customers, 'line_sources' => $lineSources,
+        'customers' => $customers, 'line_sources' => $lineSources, 'phone_sources' => $phoneSources,
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
 }
 
@@ -174,20 +179,24 @@ try {
     ];
     $action = $input['action'] ?? '';
     $isLine = is_string($source) && preg_match('/^SRC-LINE-[a-f0-9]{26}$/D', $source);
-    if (!is_string($source) || (!$isLine && !isset($contexts[$source])) || !in_array($action, ['reserve','cancel','ship'], true)) {
+    $isPhone = is_string($source) && preg_match('/^SRC-PHONE-[a-f0-9]{24}$/D', $source);
+    if (!is_string($source) || (!$isLine && !$isPhone && !isset($contexts[$source]))
+        || !in_array($action, ['reserve','cancel','ship'], true)) {
         throw new DomainException('找不到訂單來源或操作。請按「重新讀取」後再試。');
     }
     $db->beginTransaction();
     // Serialize workbench inventory mutations before reading current reservations.
     $db->query("SELECT sku_id FROM products WHERE sku_id = 'SKU-A' FOR UPDATE")->fetchColumn();
     $receivedDate = '2026-11-30';
-    if ($isLine) {
-        $find = $db->prepare("SELECT received_at, unsent_at FROM line_inbox WHERE source_id = ? FOR UPDATE");
+    if ($isLine || $isPhone) {
+        $find = $db->prepare($isLine
+            ? "SELECT received_at, unsent_at FROM line_inbox WHERE source_id = ? FOR UPDATE"
+            : "SELECT call_date AS received_at, NULL AS unsent_at FROM phone_inbox WHERE source_id = ? FOR UPDATE");
         $find->execute([$source]);
         $message = $find->fetch();
-        if (!$message) throw new DomainException('找不到這筆 LINE 訊息。請重新讀取待辦。');
+        if (!$message) throw new DomainException('找不到這筆接單來源。請重新讀取待辦。');
         $id = $source;
-        $channel = 'LINE';
+        $channel = $isLine ? 'LINE' : 'PHONE';
         $customer = $input['customer_id'] ?? '';
         $receivedDate = substr($message['received_at'], 0, 10);
         if ($action === 'reserve') {
@@ -195,7 +204,7 @@ try {
             $findCustomer = $db->prepare("SELECT customer_id FROM customers WHERE customer_id = ?");
             $findCustomer->execute([is_string($customer) ? $customer : '']);
             $customer = $findCustomer->fetchColumn();
-            if (!$customer) throw new DomainException('請先選擇這筆 LINE 訊息對應的客戶。');
+            if (!$customer) throw new DomainException('請先選擇這筆需求對應的客戶。');
         }
     } else {
         [$id, $customer, $channel] = $contexts[$source];

@@ -15,6 +15,7 @@ services:
       - ./datasets/customer-needs-50/01-customers.sql:/docker-entrypoint-initdb.d/04-customers.sql:ro
       - ./datasets/customer-needs-50/02-pending-orders.sql:/docker-entrypoint-initdb.d/05-orders.sql:ro
       - ./f-group-mysql/line-inbox.sql:/docker-entrypoint-initdb.d/06-line-inbox.sql:ro
+      - ./f-group-mysql/phone-inbox.sql:/docker-entrypoint-initdb.d/07-phone-inbox.sql:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s
@@ -29,13 +30,30 @@ services:
       OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
       OO_FARM_LOCAL_HOST: 127.0.0.1:${OO_FARM_PORT:-8787}
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
+      OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
     ports:
       - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
     volumes:
       - ./f-group-mysql/public:/app:ro
+      - ./f-group-mysql/cli:/tools:ro
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+  speech:
+    image: ghcr.io/ggml-org/whisper.cpp:main@sha256:3035ceb84e41a5b80466faeb92fc154d3ed2325ccb6b17d1369bf5afbbe68597
+    profiles: ["voice"]
+    command:
+      - >-
+        whisper-server --host 0.0.0.0 --port 8080 -m /models/ggml-small-q5_1.bin -l zh
+        --convert --tmp-dir /tmp --no-gpu --prompt '這是一段繁體中文的臺灣農產採購電話。'
+    user: "65534:65534"
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    volumes:
+      - ./.speech-models:/models:ro
     restart: unless-stopped
   phpmyadmin:
     image: phpmyadmin:5.2-apache

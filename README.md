@@ -37,6 +37,16 @@
 3. 提供 LINE 能連到的 HTTPS 網址，並只對外發布 `line-webhook.php` 收件路由。工作台、資料庫和 phpMyAdmin 維持本機。到 Messaging API 分頁填入 HTTPS 網址，依序按 **Verify**、開啟 **Use webhook**。 [LINE 官方設定說明](https://developers.line.biz/en/docs/messaging-api/building-bot/#set-webhook-url)
 4. 用個人 LINE 傳一則文字給官方帳號，例如「C21 晨霧蒸飯所，明天要菠菜 6 公斤裝一箱」，再在工作台按「重新讀取」。第一版支援一對一文字訊息，每則可人工建立一筆單品項訂單。
 
+## LINE 下載的電話錄音
+
+用 `./scripts/start-local.ps1 -WithSql -WithVoice` 啟動。語音功能第一次會下載多語言 Whisper 模型（181 MiB）；模型留在本機，辨識不需要 LINE 或雲端 API 金鑰。既有資料庫請先匯入 `f-group-mysql/phone-inbox.sql`。
+
+可用[合成測試錄音與預期結果](datasets/voice-demo/README.md)練習匯入。
+
+1. 從 LINE 把電話錄音下載到本機，記下錄音當天的日期。
+2. 在本機以 Node.js 執行 `node scripts/import-phone-audio.cjs "錄音檔完整路徑" YYYY-MM-DD`。程式直接讀取檔案，用本機 Whisper 轉寫，將逐字稿和能辨識的客戶、商品規格、數量、單位、實秤重量及交貨日寫入 `phone_inbox`。同一份錄音及日期重試會讀回原有草稿。資料庫保存文字與欄位，錄音檔留在原本位置。
+3. 在 phpMyAdmin 的 `phone_inbox` 查看匯入結果，或在工作台按「重新讀取」查看待覆核草稿。要預留庫存時，先對照逐字稿核對欄位，再按「確認並預留」。第一版每段錄音建立一筆單品項草稿，提到多個品項時需逐項核對。
+
 ## 以 XAMPP 啟動
 
-若已有 PHP 與 MySQL／MariaDB，可把 `f-group-mysql/public/` 內所有檔案放到網站目錄。在空白資料庫依序匯入 [Compose 列出的六份 SQL](compose.yaml)，啟用 PHP 的 PDO MySQL 與 mbstring，並把 `OO_FARM_DB_CONFIG` 設成指向網站目錄外的 PHP 設定檔。設定檔需回傳 `dsn`、`user`、`password` 三個欄位；DSN 請指定示範資料庫和 `utf8mb4`。亦可使用 `OO_FARM_DB_DSN`、`OO_FARM_DB_USER`、`OO_FARM_DB_PASSWORD` 三個環境變數。
+若已有 PHP 與 MySQL／MariaDB，可把 `f-group-mysql/public/` 內所有檔案放到網站目錄。在空白資料庫依序匯入 [Compose 列出的 SQL](compose.yaml)，啟用 PHP 的 PDO MySQL 與 mbstring，並把 `OO_FARM_DB_CONFIG` 設成指向網站目錄外的 PHP 設定檔。設定檔需回傳 `dsn`、`user`、`password` 三個欄位；DSN 請指定示範資料庫和 `utf8mb4`。亦可使用 `OO_FARM_DB_DSN`、`OO_FARM_DB_USER`、`OO_FARM_DB_PASSWORD` 三個環境變數。
