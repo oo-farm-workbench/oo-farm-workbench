@@ -98,6 +98,65 @@ function updateReviewButtons(order) {
   get("cancel").disabled = reviewSaving;
 }
 
+function sourceButton(source, reserved = false) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "source";
+  button.setAttribute("aria-pressed", String(source === selected));
+  const channel = document.createElement("small");
+  channel.textContent = source.live ? (source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE · " + source.received_at.slice(0, 16))
+    : ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真"})[source.channel];
+  const original = document.createElement("strong");
+  const raw = source.unsent_at ? "客戶已收回這則 LINE 訊息。" : source.raw_text;
+  original.textContent = raw.length > 100 ? raw.slice(0, 100) + "…" : raw;
+  button.append(channel, original);
+  button.addEventListener("click", () => {
+    selected = source;
+    render();
+    if (reserved) get("reviewHeading").focus();
+    if (source.live) {
+      feedback(source.unsent_at ? "客戶已收回訊息。請聯繫客戶釐清是否要取消預留。"
+        : "請依照客戶原文，核對客戶、商品規格、數量與交貨日。");
+    } else {
+      feedback(source === phone && !orders.has(docId(source)) ? "請先確認原 LINE 訂單，再覆核電話改單。"
+        : drafts[source.source_id] ? "已帶入模擬草稿，請核對後送出。" : "來源有歧義，請先向客戶確認商品與單位。");
+    }
+  });
+  return button;
+}
+
+function renderQueues() {
+  const pending = [];
+  const reserved = new Map();
+  for (const source of [...liveSources, ...inbox.sources]) {
+    const id = docId(source);
+    if (orders.get(id)?.status === "reserved") {
+      if (!reserved.has(id)) reserved.set(id, []);
+      reserved.get(id).push(source);
+    } else {
+      pending.push(sourceButton(source));
+    }
+  }
+  get("queue").replaceChildren(...pending);
+  get("reservedEmpty").hidden = reserved.size > 0;
+  get("reservedCount").hidden = reserved.size === 0;
+  get("reservedCount").textContent = reserved.size + " 筆";
+  get("reservedQueue").replaceChildren(...[...reserved].map(([id, sources]) => {
+    const order = orders.get(id);
+    const customer = customers.find(item => item.customer_id === sources[0].customer_id);
+    const product = products.get(order.sku);
+    const card = document.createElement("li");
+    card.className = "reserved-order";
+    const title = document.createElement("h3");
+    title.textContent = customer?.display_name ?? id;
+    const details = document.createElement("p");
+    details.className = "caption";
+    details.textContent = display(order.sku) + " × " + Number(order.quantity) + " " + product.source_unit + " · " + order.date + " 交貨";
+    card.append(title, details, ...sources.map(source => sourceButton(source, true)));
+    return card;
+  }));
+}
+
 function render() {
   const id = docId(selected);
   const order = orders.get(id);
@@ -107,31 +166,7 @@ function render() {
     : order ? "更新預留" : "確認並預留";
   updateReviewButtons(order);
   get("cancel").hidden = order?.status !== "reserved";
-  get("queue").replaceChildren(...[...liveSources, ...inbox.sources].map(source => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "source";
-    button.setAttribute("aria-pressed", String(source === selected));
-    const channel = document.createElement("small");
-    channel.textContent = source.live ? (source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE · " + source.received_at.slice(0, 16))
-      : ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真"})[source.channel];
-    const original = document.createElement("strong");
-    const raw = source.unsent_at ? "客戶已收回這則 LINE 訊息。" : source.raw_text;
-    original.textContent = raw.length > 100 ? raw.slice(0, 100) + "…" : raw;
-    button.append(channel, original);
-    button.addEventListener("click", () => {
-      selected = source;
-      render();
-      if (source.live) {
-        feedback(source.unsent_at ? "客戶已收回訊息。請聯繫客戶釐清是否要取消預留。"
-          : "請依照客戶原文，核對客戶、商品規格、數量與交貨日。");
-        return;
-      }
-      feedback(source === phone && !orders.has(docId(source)) ? "請先確認原 LINE 訂單，再覆核電話改單。"
-        : drafts[source.source_id] ? "已帶入模擬草稿，請核對後送出。" : "來源有歧義，請先向客戶確認商品與單位。");
-    });
-    return button;
-  }));
+  renderQueues();
   const customer = customers.find(item => item.customer_id === selected.customer_id);
   const isAudio = selected.live && selected.channel === "PHONE";
   const origin = isAudio ? "電話錄音 · " + selected.call_date
