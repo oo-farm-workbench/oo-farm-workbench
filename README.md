@@ -10,15 +10,34 @@
 
 ## 本機試用
 
-先啟動 Docker Desktop，在儲存庫根目錄開啟 PowerShell：
+先啟動 Docker Desktop，在儲存庫根目錄執行：
+
+Windows（PowerShell）：
 
 ~~~powershell
 .\scripts\start-local.ps1 -WithSql
 ~~~
 
+macOS／Linux（終端機）：
+
+~~~sh
+./scripts/start-local.sh --with-sql
+~~~
+
+兩個腳本在沒有 `.env` 時都會自動產生隨機資料庫密碼。工作台可用 <http://127.0.0.1:8787/> 或 <http://localhost:8787/> 開啟。
+
 首次啟動會建立示範資料庫，匯入 48 項商品、70 位客戶和待覆核示範資料。開啟[工作台](http://127.0.0.1:8787/)與 [phpMyAdmin](http://127.0.0.1:8789/)。使用既有開發環境時，可以在 `.env` 設定其他未占用的連接埠。
 
 也可複製 `.env.example` 成 `.env`，填入自訂的本機資料庫密碼，再執行 `docker compose --profile db-tools up -d --build --wait`。只需工作台時可略過 `-WithSql` 或 `--profile db-tools`。用 `docker compose --profile db-tools stop` 停止服務，資料仍存放在本機 Docker 資料卷。儲存庫內包含模擬資料，供重新建立示範環境。
+
+**重設示範資料**：初始化 SQL 只在資料卷第一次建立時匯入，之前的預留、進貨和出貨會一直保留。要回到乾淨的示範資料，執行：
+
+~~~sh
+docker compose --profile db-tools down -v
+./scripts/start-local.sh --with-sql   # Windows：.\scripts\start-local.ps1 -WithSql
+~~~
+
+`down -v` 會刪除資料卷（含所有操作紀錄），`.env` 保留不動。
 
 ## 可操作的示範
 
