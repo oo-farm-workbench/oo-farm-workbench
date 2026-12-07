@@ -1,0 +1,74 @@
+{
+  "sources": [
+    {
+      "source_id": "SRC-DEMO-01",
+      "channel": "LINE",
+      "customer_id": "C01",
+      "event_id": "DEMO-LINE-01",
+      "raw_text": "明天高麗菜5公斤裝先來兩箱",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "status": "received"
+    },
+    {
+      "source_id": "SRC-DEMO-02",
+      "channel": "PHONE",
+      "customer_id": "C01",
+      "transcribed_by": "STAFF-01",
+      "raw_text": "剛剛LINE那筆高麗菜5公斤裝改三箱，交期照舊",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "status": "received"
+    },
+    {
+      "source_id": "SRC-DEMO-03",
+      "channel": "FAX",
+      "customer_id": "C02",
+      "registered_by": "STAFF-01",
+      "attachment_path": "attachments/fax-001.png",
+      "raw_text": "2026-12-01 小白菜 1 kg／袋，2 袋",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "status": "received"
+    },
+    {
+      "source_id": "SRC-DEMO-04",
+      "channel": "LINE",
+      "customer_id": "C02",
+      "event_id": "DEMO-LINE-02",
+      "raw_text": "明天青菜兩箱",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "status": "received"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "AC-01",
+      "actions": [
+        "傳 SRC-DEMO-01 三次，保持同 event_id",
+        "以新 event_id 傳相同文字"
+      ],
+      "expected": [
+        "原事件只保留一筆",
+        "新事件保留並標示疑似重複"
+      ]
+    },
+    {
+      "id": "FR-05",
+      "actions": [
+        "覆核 SRC-DEMO-01",
+        "由人員將 SRC-DEMO-02 附至同一訂單並覆核改量"
+      ],
+      "expected": [
+        "保留兩筆來源與修改紀錄",
+        "若庫存足夠，預留由 10 kg 調整為 15 kg"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "actions": [
+        "嘗試確認 SRC-DEMO-04"
+      ],
+      "expected": [
+        "SKU 或換算缺漏，阻擋確認"
+      ]
+    }
+  ]
+}

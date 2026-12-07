@@ -1,0 +1,57 @@
+name: oo-farm-workbench
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: oo_farm_demo
+      MARIADB_USER: oo_farm
+      MARIADB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - store:/var/lib/mysql
+      - "./F組_模擬資料集/mysql/OO農產_phpMyAdmin_擴充模擬資料.sql:/docker-entrypoint-initdb.d/01-master.sql:ro"
+      - ./f-group-mysql/shipments.sql:/docker-entrypoint-initdb.d/02-shipments.sql:ro
+      - ./f-group-mysql/receipts.sql:/docker-entrypoint-initdb.d/03-receipts.sql:ro
+      - ./datasets/customer-needs-50/01-customers.sql:/docker-entrypoint-initdb.d/04-customers.sql:ro
+      - ./datasets/customer-needs-50/02-pending-orders.sql:/docker-entrypoint-initdb.d/05-orders.sql:ro
+      - ./f-group-mysql/line-inbox.sql:/docker-entrypoint-initdb.d/06-line-inbox.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  web:
+    build: .
+    environment:
+      OO_FARM_DB_DSN: "mysql:host=db;dbname=oo_farm_demo;charset=utf8mb4"
+      OO_FARM_DB_USER: oo_farm
+      OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
+      OO_FARM_LOCAL_HOST: 127.0.0.1:${OO_FARM_PORT:-8787}
+      OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
+    ports:
+      - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
+    volumes:
+      - ./f-group-mysql/public:/app:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    profiles: ["db-tools"]
+    environment:
+      PMA_HOST: db
+      PMA_USER: oo_farm
+      PMA_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
+      PMA_ABSOLUTE_URI: http://127.0.0.1:${OO_FARM_PMA_PORT:-8789}/
+      OO_FARM_PMA_HOST: 127.0.0.1:${OO_FARM_PMA_PORT:-8789}
+    ports:
+      - "127.0.0.1:${OO_FARM_PMA_PORT:-8789}:80"
+    volumes:
+      - ./docker/phpmyadmin-local.php:/etc/phpmyadmin/config.user.inc.php:ro
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  store:

@@ -1,0 +1,207 @@
+{
+  "attachments": [
+    {
+      "path": "attachments/label-5kg.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-A",
+        "sku_id": "SKU-A"
+      },
+      "printed_lot": "LOT-A01"
+    },
+    {
+      "path": "attachments/label-3kg.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-B",
+        "sku_id": "SKU-B"
+      },
+      "printed_lot": "LOT-B01"
+    },
+    {
+      "path": "attachments/label-blurry.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "expected": {
+        "status": "unreadable_barcode"
+      }
+    },
+    {
+      "path": "attachments/fax-001.png",
+      "type": "fax_order",
+      "source_id": "SRC-DEMO-03",
+      "expected": {
+        "status": "view_in_inbox"
+      },
+      "transcribed_text": "2026-12-01 小白菜 1 kg／袋，2 袋"
+    },
+    {
+      "path": "attachments/label-tomato.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-G",
+        "sku_id": "SKU-G"
+      },
+      "printed_lot": "LOT-G01"
+    },
+    {
+      "path": "attachments/label-cucumber.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-H",
+        "sku_id": "SKU-H"
+      },
+      "printed_lot": "LOT-H01"
+    },
+    {
+      "path": "attachments/label-baby-corn.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-I",
+        "sku_id": "SKU-I"
+      },
+      "printed_lot": "LOT-I01"
+    },
+    {
+      "path": "attachments/label-sweet-potato.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-J",
+        "sku_id": "SKU-J"
+      },
+      "printed_lot": "LOT-J01"
+    },
+    {
+      "path": "attachments/label-banana.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-K",
+        "sku_id": "SKU-K"
+      },
+      "printed_lot": "LOT-K01"
+    },
+    {
+      "path": "attachments/label-guava.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-L",
+        "sku_id": "SKU-L"
+      },
+      "printed_lot": "LOT-L01"
+    },
+    {
+      "path": "attachments/label-pineapple.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-M",
+        "sku_id": "SKU-M"
+      },
+      "printed_lot": "LOT-M01"
+    },
+    {
+      "path": "attachments/label-orange.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-N",
+        "sku_id": "SKU-N"
+      },
+      "printed_lot": "LOT-N01"
+    },
+    {
+      "path": "attachments/label-dragon-fruit.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-O",
+        "sku_id": "SKU-O"
+      },
+      "printed_lot": "LOT-O01"
+    },
+    {
+      "path": "attachments/label-papaya.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "catalog": "mysql_expanded",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-P",
+        "sku_id": "SKU-P"
+      },
+      "printed_lot": "LOT-P01"
+    },
+    {
+      "path": "attachments/label-qingjiangcai.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "printed_lot": "LOT-C01",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-C",
+        "sku_id": "SKU-C"
+      }
+    },
+    {
+      "path": "attachments/label-xiaobaicai.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "printed_lot": "LOT-D01",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-D",
+        "sku_id": "SKU-D"
+      }
+    },
+    {
+      "path": "attachments/label-white-radish.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "printed_lot": "LOT-E01",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-E",
+        "sku_id": "SKU-E"
+      }
+    },
+    {
+      "path": "attachments/label-carrot.png",
+      "type": "barcode_label",
+      "format": "Code 128",
+      "printed_lot": "LOT-F01",
+      "expected": {
+        "status": "matched",
+        "barcode": "CASE14-F",
+        "sku_id": "SKU-F"
+      }
+    }
+  ]
+}

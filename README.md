@@ -1,17 +1,42 @@
-# 餐飲採購與庫存管理農產工作台
+# OO 農產｜蔬果接單工作台
 
-XAMPP 本機原型，包含訂單覆核、進貨入庫、掃碼出貨和庫存查詢。
+餐飲採購與庫存管理的本機原型。工作台可覆核訂單、掃碼進貨和出貨，以及查詢現有、已預留和可用庫存。
 
-## 下載原始碼
+## 教授可以先看
 
-下載 [oo-farm-workbench-source.zip](./oo-farm-workbench-source.zip) 後解壓縮，即可取得完整程式碼、模擬資料與條碼標籤。
+- [50 家虛擬客戶的採購需求與逐筆審閱表](datasets/customer-needs-50/README.md)。含客戶原話、用量判讀、45 筆資料完整的待覆核訂單，以及 5 筆需要補問的案例。
+- [原始程式與商品標籤](f-group-mysql)。工作台的進貨選檔可直接瀏覽專案的標籤資料夾，共有 48 個商品規格的可試掃標籤。
+- [完整原始碼 ZIP](oo-farm-workbench-source.zip)。也可以在 GitHub 按 **Code → Download ZIP** 下載整份儲存庫。
 
-## 本機安裝
+## 本機試用
 
-1. 啟動 XAMPP 的 Apache 和 MySQL Database。
-2. 在 phpMyAdmin 建立空的 oo_farm_demo 資料庫，依序匯入 F組_模擬資料集/mysql 內的擴充 SQL、f-group-mysql/shipments.sql 和 f-group-mysql/receipts.sql。
-3. 將 f-group-mysql/public 的檔案放進 XAMPP htdocs/oo-farm，並以 f-group-mysql/xampp-api.php 作為該目錄的 api.php。
-4. 在 XAMPP 的 etc 目錄建立 oo-farm-db.php，回傳含 dsn、user、password 的 PHP 陣列。DSN 使用 XAMPP 的 MySQL socket 及 oo_farm_demo。帳號需要該資料庫的查詢權限、訂單和明細的新增與更新權限、products.on_hand_kg 的更新權限，以及 shipments、receipts 的新增權限。請將設定檔保留在網站目錄外。
-5. 開啟 http://localhost/oo-farm/ 。
+先啟動 Docker Desktop，在儲存庫根目錄開啟 PowerShell：
 
-資料集內含模擬訂單、條碼標籤與 AI 驗收案例。
+~~~powershell
+.\scripts\start-local.ps1 -WithSql
+~~~
+
+首次啟動會建立示範資料庫，匯入 48 項商品、70 位客戶和待覆核示範資料。開啟[工作台](http://127.0.0.1:8787/)與 [phpMyAdmin](http://127.0.0.1:8789/)。使用既有開發環境時，可以在 `.env` 設定其他未占用的連接埠。
+
+也可複製 `.env.example` 成 `.env`，填入自訂的本機資料庫密碼，再執行 `docker compose --profile db-tools up -d --build --wait`。只需工作台時可略過 `-WithSql` 或 `--profile db-tools`。用 `docker compose --profile db-tools stop` 停止服務，資料仍存放在本機 Docker 資料卷。儲存庫內包含模擬資料，供重新建立示範環境。
+
+## 可操作的示範
+
+1. **訂單覆核**：選一筆示範來源，核對商品、數量和交期後預留。數量箭頭每次加減 1。庫存不足時會列出本單需求、其他單已預留量與可供本單使用的數量。
+2. **進貨入庫**：選「菠菜 · 6 kg／箱」，按「選擇檔案」挑選菠菜標籤，填批次 `LOT-017-01`、數量和確認人，再確認入庫。成功會同時寫入 `receipts` 並增加 `products.on_hand_kg`。在 phpMyAdmin 重新整理可核對結果。
+3. **出貨與庫存**：對已預留訂單試掃對應標籤，核對實出量再確認出貨。固定箱裝庫存顯示整箱，固定袋裝顯示整袋，散裝和變動重量用公斤表示。往下捲時，庫存欄名會留在視窗上方。
+
+45 筆客戶資料集的訂單可在 SQL 的 `orders` 表查閱，工作台的示範待辦、LINE 新收件和這批彙整資料各有不同用途。
+
+## LINE 接單
+
+已實作並以模擬 LINE 訊息驗證收件、驗簽、重送去重、手動選客戶與預留流程。正式收件需設定官方帳號與 HTTPS webhook，這份儲存庫附的是未連線的示範設定。
+
+1. 在 [LINE Official Account Manager](https://manager.line.biz/) 為專案的官方帳號啟用 Messaging API。
+2. 在伺服器私密環境設定 `OO_FARM_LINE_CHANNEL_SECRET`，再重新建立網頁服務容器。可在 LINE Developers Console 的 Basic settings 查看 Channel secret。
+3. 提供 LINE 能連到的 HTTPS 網址，並只對外發布 `line-webhook.php` 收件路由。工作台、資料庫和 phpMyAdmin 維持本機。到 Messaging API 分頁填入 HTTPS 網址，依序按 **Verify**、開啟 **Use webhook**。 [LINE 官方設定說明](https://developers.line.biz/en/docs/messaging-api/building-bot/#set-webhook-url)
+4. 用個人 LINE 傳一則文字給官方帳號，例如「C21 晨霧蒸飯所，明天要菠菜 6 公斤裝一箱」，再在工作台按「重新讀取」。第一版支援一對一文字訊息，每則可人工建立一筆單品項訂單。
+
+## 以 XAMPP 啟動
+
+若已有 PHP 與 MySQL／MariaDB，可把 `f-group-mysql/public/` 內所有檔案放到網站目錄。在空白資料庫依序匯入 [Compose 列出的六份 SQL](compose.yaml)，啟用 PHP 的 PDO MySQL 與 mbstring，並把 `OO_FARM_DB_CONFIG` 設成指向網站目錄外的 PHP 設定檔。設定檔需回傳 `dsn`、`user`、`password` 三個欄位；DSN 請指定示範資料庫和 `utf8mb4`。亦可使用 `OO_FARM_DB_DSN`、`OO_FARM_DB_USER`、`OO_FARM_DB_PASSWORD` 三個環境變數。

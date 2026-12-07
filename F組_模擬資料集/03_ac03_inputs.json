@@ -1,0 +1,367 @@
+{
+  "dataset_version": "case14-ac03-synthetic-v1",
+  "catalog_version": 1,
+  "timezone": "Asia/Taipei",
+  "samples": [
+    {
+      "sample_id": "AC03-001",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-01 麻煩送 高麗菜5公斤裝 1箱"
+    },
+    {
+      "sample_id": "AC03-002",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-02 麻煩送 小箱高麗菜（3公斤） 3箱"
+    },
+    {
+      "sample_id": "AC03-003",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-03 麻煩送 青江菜2公斤裝 2袋"
+    },
+    {
+      "sample_id": "AC03-004",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-04 麻煩送 小白菜（1公斤袋） 4袋"
+    },
+    {
+      "sample_id": "AC03-005",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-05 麻煩送 散裝紅蘿蔔 5公斤"
+    },
+    {
+      "sample_id": "AC03-006",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "5kg箱裝包心菜幫我留3箱，2026-12-02送到"
+    },
+    {
+      "sample_id": "AC03-007",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "高麗菜每箱3公斤幫我留2箱，2026-12-03送到"
+    },
+    {
+      "sample_id": "AC03-008",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "湯匙菜2kg一袋幫我留4袋，2026-12-04送到"
+    },
+    {
+      "sample_id": "AC03-009",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "小白菜一公斤包裝幫我留5袋，2026-12-05送到"
+    },
+    {
+      "sample_id": "AC03-010",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "散裝胡蘿蔔幫我留2.5公斤，明天送到"
+    },
+    {
+      "sample_id": "AC03-011",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "要叫貨，2026-12-03，高麗菜每箱5公斤共2箱"
+    },
+    {
+      "sample_id": "AC03-012",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "要叫貨，2026-12-04，3公斤箱裝高麗菜共4箱"
+    },
+    {
+      "sample_id": "AC03-013",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "要叫貨，2026-12-05，青江菜（每袋2公斤）共5袋"
+    },
+    {
+      "sample_id": "AC03-014",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "要叫貨，明天，小白菜1kg裝共2袋"
+    },
+    {
+      "sample_id": "AC03-015",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "要叫貨，2026-12-02，紅蘿蔔散裝的共6公斤"
+    },
+    {
+      "sample_id": "AC03-016",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "交貨日2026-12-04，品項 大箱高麗菜（5公斤），數量 4 箱"
+    },
+    {
+      "sample_id": "AC03-017",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "交貨日2026-12-05，品項 包心菜3kg裝，數量 5 箱"
+    },
+    {
+      "sample_id": "AC03-018",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "交貨日明天，品項 青江菜大袋2公斤，數量 2 袋"
+    },
+    {
+      "sample_id": "AC03-019",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "交貨日2026-12-02，品項 每袋1公斤小白菜，數量 6 袋"
+    },
+    {
+      "sample_id": "AC03-020",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "交貨日2026-12-03，品項 胡蘿蔔散裝，數量 1 公斤"
+    },
+    {
+      "sample_id": "AC03-021",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "高麗菜5公斤裝 5箱，送貨排在2026-12-05"
+    },
+    {
+      "sample_id": "AC03-022",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "小箱高麗菜（3公斤） 2箱，送貨排在明天"
+    },
+    {
+      "sample_id": "AC03-023",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "青江菜2公斤裝 6袋，送貨排在2026-12-02"
+    },
+    {
+      "sample_id": "AC03-024",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "小白菜（1公斤袋） 1袋，送貨排在2026-12-03"
+    },
+    {
+      "sample_id": "AC03-025",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "散裝紅蘿蔔 1.5公斤，送貨排在2026-12-04"
+    },
+    {
+      "sample_id": "AC03-026",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "明天的單先記：5kg箱裝包心菜 2箱"
+    },
+    {
+      "sample_id": "AC03-027",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-02的單先記：高麗菜每箱3公斤 6箱"
+    },
+    {
+      "sample_id": "AC03-028",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-03的單先記：湯匙菜2kg一袋 1袋"
+    },
+    {
+      "sample_id": "AC03-029",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-04的單先記：小白菜一公斤包裝 1袋"
+    },
+    {
+      "sample_id": "AC03-030",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-05的單先記：散裝胡蘿蔔 3公斤"
+    },
+    {
+      "sample_id": "AC03-031",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "可以在2026-12-02出高麗菜每箱5公斤 6箱嗎"
+    },
+    {
+      "sample_id": "AC03-032",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "可以在2026-12-03出3公斤箱裝高麗菜 1箱嗎"
+    },
+    {
+      "sample_id": "AC03-033",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "可以在2026-12-04出青江菜（每袋2公斤） 1袋嗎"
+    },
+    {
+      "sample_id": "AC03-034",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "可以在2026-12-05出小白菜1kg裝 3袋嗎"
+    },
+    {
+      "sample_id": "AC03-035",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "可以在2026-12-01出紅蘿蔔散裝的 2公斤嗎"
+    },
+    {
+      "sample_id": "AC03-036",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "收到請幫忙登記大箱高麗菜（5公斤） 1箱，2026-12-03配送"
+    },
+    {
+      "sample_id": "AC03-037",
+      "channel": "PHONE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "收到請幫忙登記包心菜3kg裝 1箱，2026-12-04配送"
+    },
+    {
+      "sample_id": "AC03-038",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "收到請幫忙登記青江菜大袋2公斤 3袋，2026-12-05配送"
+    },
+    {
+      "sample_id": "AC03-039",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "收到請幫忙登記每袋1公斤小白菜 2袋，2026-12-01配送"
+    },
+    {
+      "sample_id": "AC03-040",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "收到請幫忙登記胡蘿蔔散裝 4.5公斤，2026-12-02配送"
+    },
+    {
+      "sample_id": "AC03-041",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "明天包心菜三箱"
+    },
+    {
+      "sample_id": "AC03-042",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-02 高麗菜五箱，麻煩送"
+    },
+    {
+      "sample_id": "AC03-043",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "高麗菜先訂四箱，2026-12-04到"
+    },
+    {
+      "sample_id": "AC03-044",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "包心菜明天送一箱就好"
+    },
+    {
+      "sample_id": "AC03-045",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-02 湯匙菜2公斤袋裝，袋數等我回覆"
+    },
+    {
+      "sample_id": "AC03-046",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "明天小白菜1kg袋裝，先留一下"
+    },
+    {
+      "sample_id": "AC03-047",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "散裝胡蘿蔔2026-12-03要，量還沒定"
+    },
+    {
+      "sample_id": "AC03-048",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-05 高麗菜5公斤裝，有多少先跟我說"
+    },
+    {
+      "sample_id": "AC03-049",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "明天紅蘿蔔散裝來六"
+    },
+    {
+      "sample_id": "AC03-050",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-02 青江菜2公斤袋裝要3，單位我再問"
+    },
+    {
+      "sample_id": "AC03-051",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "高麗菜3公斤裝明天先來4，怎麼計量再說"
+    },
+    {
+      "sample_id": "AC03-052",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-04 一公斤裝小白菜，數量5"
+    },
+    {
+      "sample_id": "AC03-053",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "青江菜2公斤袋裝兩袋，時間先不要排"
+    },
+    {
+      "sample_id": "AC03-054",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "小白菜1公斤袋裝三袋，下週找一天"
+    },
+    {
+      "sample_id": "AC03-055",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "散裝紅蘿蔔2.5公斤，12/3到"
+    },
+    {
+      "sample_id": "AC03-056",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "大箱高麗菜5公斤裝一箱，交期晚點告知"
+    },
+    {
+      "sample_id": "AC03-057",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "明天青菜三箱，先幫我記"
+    },
+    {
+      "sample_id": "AC03-058",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "青菜要來貨，送貨時間還沒定"
+    },
+    {
+      "sample_id": "AC03-059",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "明天訂小白菜，可以送一些嗎"
+    },
+    {
+      "sample_id": "AC03-060",
+      "channel": "LINE",
+      "received_at": "2026-11-30T16:00:00+08:00",
+      "raw_text": "2026-12-05 想要湯匙菜兩箱，規格還沒選"
+    }
+  ]
+}

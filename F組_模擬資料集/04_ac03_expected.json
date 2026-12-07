@@ -1,0 +1,719 @@
+{
+  "dataset_version": "case14-ac03-synthetic-v1",
+  "catalog_version": 1,
+  "timezone": "Asia/Taipei",
+  "samples": [
+    {
+      "sample_id": "AC03-001",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 1,
+        "unit": "箱",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-002",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 3,
+        "unit": "箱",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-003",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 2,
+        "unit": "袋",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-004",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 4,
+        "unit": "袋",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-005",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 5,
+        "unit": "公斤",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-006",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 3,
+        "unit": "箱",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-007",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 2,
+        "unit": "箱",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-008",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 4,
+        "unit": "袋",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-009",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 5,
+        "unit": "袋",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-010",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 2.5,
+        "unit": "公斤",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-011",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 2,
+        "unit": "箱",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-012",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 4,
+        "unit": "箱",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-013",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 5,
+        "unit": "袋",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-014",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 2,
+        "unit": "袋",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-015",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 6,
+        "unit": "公斤",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-016",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 4,
+        "unit": "箱",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-017",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 5,
+        "unit": "箱",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-018",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 2,
+        "unit": "袋",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-019",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 6,
+        "unit": "袋",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-020",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 1,
+        "unit": "公斤",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-021",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 5,
+        "unit": "箱",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-022",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 2,
+        "unit": "箱",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-023",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 6,
+        "unit": "袋",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-024",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 1,
+        "unit": "袋",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-025",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 1.5,
+        "unit": "公斤",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-026",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 2,
+        "unit": "箱",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-027",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 6,
+        "unit": "箱",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-028",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 1,
+        "unit": "袋",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-029",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 1,
+        "unit": "袋",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-030",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 3,
+        "unit": "公斤",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-031",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 6,
+        "unit": "箱",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-032",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 1,
+        "unit": "箱",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-033",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 1,
+        "unit": "袋",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-034",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 3,
+        "unit": "袋",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-035",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 2,
+        "unit": "公斤",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-036",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-A",
+        "spec": "5 kg／箱",
+        "quantity": 1,
+        "unit": "箱",
+        "delivery_date": "2026-12-03"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-037",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-B",
+        "spec": "3 kg／箱",
+        "quantity": 1,
+        "unit": "箱",
+        "delivery_date": "2026-12-04"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-038",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-C",
+        "spec": "2 kg／袋",
+        "quantity": 3,
+        "unit": "袋",
+        "delivery_date": "2026-12-05"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-039",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-D",
+        "spec": "1 kg／袋",
+        "quantity": 2,
+        "unit": "袋",
+        "delivery_date": "2026-12-01"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-040",
+      "group": "complete",
+      "expected_status": "ready_for_review",
+      "expected": {
+        "sku_id": "SKU-F",
+        "spec": "散裝",
+        "quantity": 4.5,
+        "unit": "公斤",
+        "delivery_date": "2026-12-02"
+      },
+      "issue_codes": []
+    },
+    {
+      "sample_id": "AC03-041",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "sku_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-042",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "sku_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-043",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "sku_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-044",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "sku_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-045",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "quantity_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-046",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "quantity_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-047",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "quantity_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-048",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "quantity_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-049",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "unit_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-050",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "unit_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-051",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "unit_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-052",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "unit_missing"
+      ]
+    },
+    {
+      "sample_id": "AC03-053",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "delivery_date_missing_or_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-054",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "delivery_date_missing_or_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-055",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "delivery_date_missing_or_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-056",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "delivery_date_missing_or_ambiguous"
+      ]
+    },
+    {
+      "sample_id": "AC03-057",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "multiple_or_invalid_fields"
+      ]
+    },
+    {
+      "sample_id": "AC03-058",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "multiple_or_invalid_fields"
+      ]
+    },
+    {
+      "sample_id": "AC03-059",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "multiple_or_invalid_fields"
+      ]
+    },
+    {
+      "sample_id": "AC03-060",
+      "group": "clarification",
+      "expected_status": "needs_clarification",
+      "expected": null,
+      "issue_codes": [
+        "multiple_or_invalid_fields"
+      ]
+    }
+  ],
+  "scoring": {
+    "fields": [
+      "sku_id",
+      "spec",
+      "quantity",
+      "unit",
+      "delivery_date"
+    ],
+    "complete_macro_min": 0.9,
+    "clarification_recall_min": 1.0,
+    "complete_false_block_max": 0.1
+  }
+}

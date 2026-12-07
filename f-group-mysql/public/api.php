@@ -1,0 +1,274 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/workbench-bootstrap.php';
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+function state(PDO $db): array {
+    $products = $db->query("SELECT p.sku_id, p.name, p.category, p.specification AS spec,
+        p.barcode, p.source_unit, p.conversion_mode AS mode, p.kg_per_unit AS factor,
+        a.on_hand_kg, a.reserved_kg FROM products p JOIN inventory_availability a USING(sku_id)
+        ORDER BY p.sku_id")->fetchAll();
+    $orders = $db->query("SELECT o.source_id AS id, l.sku_id AS sku, l.quantity,
+        l.quantity_kg, o.delivery_date AS date, o.channel, o.status
+        FROM orders o JOIN order_lines l USING(order_id)
+        WHERE o.status IN ('reserved','shipped')
+        AND (o.source_id LIKE 'SRC-DEMO-%' OR o.source_id LIKE 'SRC-LINE-%')")->fetchAll();
+    $shipments = $db->query("SELECT s.order_id, s.sku_id, s.lot_reference, s.quantity, s.quantity_kg,
+        s.operator_name, s.shipped_at FROM shipments s ORDER BY s.shipped_at DESC")->fetchAll();
+    $receipts = $db->query("SELECT receipt_id, sku_id, lot_reference, quantity, quantity_kg,
+        operator_name, received_at FROM receipts ORDER BY received_at DESC, receipt_id DESC LIMIT 25")->fetchAll();
+    $customers = $db->query("SELECT customer_id, display_name FROM customers ORDER BY customer_id")->fetchAll();
+    $lineSources = $db->query("SELECT i.source_id, i.sender_code, i.raw_text, i.received_at, i.unsent_at, o.customer_id
+        FROM line_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
+        WHERE i.unsent_at IS NULL OR o.status IN ('reserved','shipped')
+        ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
+    return ['products' => $products, 'orders' => $orders, 'shipments' => $shipments, 'receipts' => $receipts,
+        'customers' => $customers, 'line_sources' => $lineSources,
+        'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
+}
+
+function measure($raw, string $field = '數量'): float {
+    if (!is_numeric($raw) || !is_finite((float)$raw) || $raw < .001 || $raw > 999999
+        || abs((float)$raw - round((float)$raw, 3)) > .00000001) {
+        throw new DomainException($field . '必須介於 0.001 到 999999，最多三位小數。');
+    }
+    return (float)$raw;
+}
+
+function evidence(array $input): array {
+    $lot = trim(is_string($input['lot'] ?? null) ? $input['lot'] : '');
+    $operator = trim(is_string($input['operator'] ?? null) ? $input['operator'] : '');
+    if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $lot)
+        || $operator === '' || mb_strlen($operator) > 80) {
+        throw new DomainException('請填寫批次（英數、連字號或底線）與確認人。');
+    }
+    $encoded = $input['photo'] ?? '';
+    $photo = is_string($encoded) && strlen($encoded) <= 2796204 ? base64_decode($encoded, true) : false;
+    $image = $photo ? @getimagesizefromstring($photo) : false;
+    $mime = $image['mime'] ?? '';
+    if (!$photo || strlen($photo) > 2097152 || !in_array($mime, ['image/jpeg','image/png'], true)) {
+        throw new DomainException('請上傳有效的 JPEG 或 PNG 商品照片，最大 2 MB。');
+    }
+    return [$lot, $operator, $mime, $photo];
+}
+
+function postReceipt(PDO $db, array $input): void {
+    $id = $input['receipt_id'] ?? '';
+    if (!is_string($id) || !preg_match('/^[a-f0-9-]{36}$/D', $id)) {
+        throw new DomainException('進貨識別碼無效。');
+    }
+    $digest = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
+    $existing = $db->prepare("SELECT request_digest FROM receipts WHERE receipt_id = ?");
+    $existing->execute([$id]);
+    $previous = $existing->fetchColumn();
+    if ($previous !== false) {
+        if (!hash_equals($previous, $digest)) throw new DomainException('這個入庫編號已使用，請重新核對。');
+        return;
+    }
+    $sku = $input['sku'] ?? '';
+    $barcode = $input['barcode'] ?? '';
+    if (!is_string($sku) || !is_string($barcode)) throw new DomainException('請掃描商品條碼。');
+    $stmt = $db->prepare("SELECT barcode, conversion_mode, kg_per_unit, on_hand_kg FROM products WHERE sku_id = ?");
+    $stmt->execute([$sku]);
+    $product = $stmt->fetch();
+    if (!$product || $product['barcode'] !== $barcode) throw new DomainException('條碼與選取的商品規格不符。');
+    $quantity = measure($input['quantity'] ?? null);
+    $weight = $product['conversion_mode'] === 'actual_weight'
+        ? measure($input['weight'] ?? null) : round($quantity * (float)$product['kg_per_unit'], 3);
+    if ($weight < .001 || (float)$product['on_hand_kg'] + $weight > 999999999.999) {
+        throw new DomainException('換算後的庫存重量超出範圍。');
+    }
+    [$lot, $operator, $mime, $photo] = evidence($input);
+    $db->prepare("INSERT INTO receipts
+        (receipt_id,sku_id,lot_reference,quantity,quantity_kg,operator_name,photo_mime,photo,request_digest)
+        VALUES (?,?,?,?,?,?,?,?,?)")->execute([$id,$sku,$lot,$quantity,$weight,$operator,$mime,$photo,$digest]);
+    $db->prepare("UPDATE products SET on_hand_kg = on_hand_kg + ? WHERE sku_id = ?")->execute([$weight,$sku]);
+}
+
+function postShipment(PDO $db, string $orderId, array $input): void {
+    $stmt = $db->prepare("SELECT o.status, l.sku_id, l.quantity, l.quantity_kg, p.barcode,
+        p.conversion_mode, a.available_kg FROM orders o JOIN order_lines l USING(order_id)
+        JOIN products p USING(sku_id) JOIN inventory_availability a USING(sku_id)
+        WHERE o.order_id = ?");
+    $stmt->execute([$orderId]);
+    $items = $stmt->fetchAll();
+    if (count($items) !== 1 || $items[0]['status'] !== 'reserved') {
+        throw new DomainException('只可確認尚未出貨的單品項預留訂單。');
+    }
+    $item = $items[0];
+    if (($input['barcode'] ?? null) !== $item['barcode']) {
+        throw new DomainException('條碼與訂單規格不符。');
+    }
+    if (measure($input['quantity'] ?? null) !== (float)$item['quantity']) {
+        throw new DomainException('實出數量與預留訂單不符。');
+    }
+    if ($item['conversion_mode'] === 'actual_weight'
+        && measure($input['weight'] ?? null) !== (float)$item['quantity_kg']) {
+        throw new DomainException('實秤重量與預留訂單不符。');
+    }
+    if ((float)$item['available_kg'] < 0) throw new DomainException('目前庫存低於總預留，請先複核。');
+    [$lot, $operator, $mime, $photo] = evidence($input);
+    $db->prepare("INSERT INTO shipments
+        (order_id, sku_id, lot_reference, quantity, quantity_kg, operator_name, photo_mime, photo)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        ->execute([$orderId, $item['sku_id'], $lot, $item['quantity'], $item['quantity_kg'], $operator, $mime, $photo]);
+    $db->prepare("UPDATE products SET on_hand_kg = on_hand_kg - ? WHERE sku_id = ?")
+        ->execute([$item['quantity_kg'], $item['sku_id']]);
+    $db->prepare("UPDATE orders SET status = 'shipped' WHERE order_id = ?")->execute([$orderId]);
+}
+
+try {
+    if (!isLocalWorkbenchRequest()) {
+        http_response_code(403);
+        echo '{"error":"請從 localhost 農產工作台操作。"}';
+        exit;
+    }
+    $db = connectFarmDatabase();
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if (isset($_GET['receipt_photo'])) {
+            $stmt = $db->prepare("SELECT photo, photo_mime FROM receipts WHERE receipt_id = ?");
+            $stmt->execute([is_string($_GET['receipt_photo']) ? $_GET['receipt_photo'] : '']);
+            $photo = $stmt->fetch();
+            if (!$photo) { http_response_code(404); exit; }
+            header('Content-Type: ' . $photo['photo_mime']);
+            header('X-Content-Type-Options: nosniff');
+            echo $photo['photo'];
+            exit;
+        }
+        if (isset($_GET['shipment_photo'])) {
+            $stmt = $db->prepare("SELECT photo, photo_mime FROM shipments WHERE order_id = ?");
+            $stmt->execute([is_string($_GET['shipment_photo']) ? $_GET['shipment_photo'] : '']);
+            $photo = $stmt->fetch();
+            if (!$photo) { http_response_code(404); exit; }
+            header('Content-Type: ' . $photo['photo_mime']);
+            header('X-Content-Type-Options: nosniff');
+            echo $photo['photo'];
+            exit;
+        }
+        echo json_encode(state($db), JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') {
+        http_response_code(415);
+        echo '{"error":"請使用 JSON 請求。"}';
+        exit;
+    }
+    $input = json_decode(file_get_contents('php://input'), true, 32, JSON_THROW_ON_ERROR);
+    if (($input['action'] ?? '') === 'receive') {
+        $db->beginTransaction();
+        $db->query("SELECT sku_id FROM products WHERE sku_id = 'SKU-A' FOR UPDATE")->fetchColumn();
+        postReceipt($db, $input);
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
+    }
+    $source = $input['source'] ?? '';
+    $contexts = [
+        'SRC-DEMO-01' => ['SRC-DEMO-01', 'C01', 'LINE'],
+        'SRC-DEMO-02' => ['SRC-DEMO-01', 'C01', 'PHONE'],
+        'SRC-DEMO-03' => ['SRC-DEMO-03', 'C02', 'FAX'],
+        'SRC-DEMO-04' => ['SRC-DEMO-04', 'C02', 'LINE'],
+        'SRC-DEMO-05' => ['SRC-DEMO-05', 'C02', 'LINE'],
+    ];
+    $action = $input['action'] ?? '';
+    $isLine = is_string($source) && preg_match('/^SRC-LINE-[a-f0-9]{26}$/D', $source);
+    if (!is_string($source) || (!$isLine && !isset($contexts[$source])) || !in_array($action, ['reserve','cancel','ship'], true)) {
+        throw new DomainException('找不到訂單來源或操作。請按「重新讀取」後再試。');
+    }
+    $db->beginTransaction();
+    // Serialize workbench inventory mutations before reading current reservations.
+    $db->query("SELECT sku_id FROM products WHERE sku_id = 'SKU-A' FOR UPDATE")->fetchColumn();
+    $receivedDate = '2026-11-30';
+    if ($isLine) {
+        $find = $db->prepare("SELECT received_at, unsent_at FROM line_inbox WHERE source_id = ? FOR UPDATE");
+        $find->execute([$source]);
+        $message = $find->fetch();
+        if (!$message) throw new DomainException('找不到這筆 LINE 訊息。請重新讀取待辦。');
+        $id = $source;
+        $channel = 'LINE';
+        $customer = $input['customer_id'] ?? '';
+        $receivedDate = substr($message['received_at'], 0, 10);
+        if ($action === 'reserve') {
+            if ($message['unsent_at']) throw new DomainException('客戶已收回這則 LINE 訊息，無法新增或修改預留。');
+            $findCustomer = $db->prepare("SELECT customer_id FROM customers WHERE customer_id = ?");
+            $findCustomer->execute([is_string($customer) ? $customer : '']);
+            $customer = $findCustomer->fetchColumn();
+            if (!$customer) throw new DomainException('請先選擇這筆 LINE 訊息對應的客戶。');
+        }
+    } else {
+        [$id, $customer, $channel] = $contexts[$source];
+    }
+    $orderId = 'ORD-' . $id;
+    if ($action === 'ship') {
+        postShipment($db, $orderId, $input);
+    } elseif ($action === 'cancel') {
+        $cancel = $db->prepare("UPDATE orders SET status = 'cancelled' WHERE order_id = ? AND status = 'reserved'");
+        $cancel->execute([$orderId]);
+        if (!$cancel->rowCount()) throw new DomainException('這筆訂單已沒有可取消的預留。請重新讀取並核對狀態。');
+    } else {
+        $stmt = $db->prepare("SELECT status FROM orders WHERE order_id = ?");
+        $stmt->execute([$orderId]);
+        $status = $stmt->fetchColumn();
+        if ($status === 'shipped') throw new DomainException('這筆訂單已完成出貨，無法再新增或修改預留。請按「重新讀取」查看最新狀態。');
+        if ($source === 'SRC-DEMO-02') {
+            if ($status !== 'reserved') throw new DomainException('這是電話改單，原 LINE 訂單目前沒有有效預留。請先回到原 LINE 訂單確認並預留，再提交這筆改單。');
+        }
+        $date = $input['date'] ?? '';
+        $parsed = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+            ? DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
+        if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+            throw new DomainException('缺少有效的交貨日期。請選擇年月日，並確認該日期存在。');
+        }
+        $quantity = measure($input['quantity'] ?? null, '訂購數量');
+        $sku = $input['sku'] ?? '';
+        if (!is_string($sku) || $sku === '') throw new DomainException('這筆訂單尚未指定商品與包裝規格。請先選擇完整品項。');
+        $stmt = $db->prepare("SELECT name, specification, source_unit, conversion_mode, kg_per_unit, on_hand_kg FROM products WHERE sku_id = ?");
+        $stmt->execute([$sku]);
+        $p = $stmt->fetch();
+        if (!$p) throw new DomainException('這個商品規格已不在目錄中。請按「重新讀取」，再選擇正確的商品與包裝。');
+        $weight = $p['conversion_mode'] === 'actual_weight'
+            ? measure($input['weight'] ?? null, '實秤總重量（kg）') : round($quantity * (float)$p['kg_per_unit'], 3);
+        if ($weight < .001) throw new DomainException('訂購數量依商品規格換算後小於 0.001 kg。請核對數量與包裝規格。');
+        $stmt = $db->prepare("SELECT COALESCE(SUM(l.quantity_kg),0) FROM order_lines l JOIN orders o USING(order_id)
+            WHERE l.sku_id = ? AND o.status = 'reserved' AND o.order_id <> ?");
+        $stmt->execute([$sku, $orderId]);
+        $held = (float)$stmt->fetchColumn();
+        $available = max(0, round((float)$p['on_hand_kg'] - $held, 3));
+        if ($weight > $available) {
+            $remaining = sprintf('%.3f kg', $available);
+            $gramsPerUnit = (int)round((float)$p['kg_per_unit'] * 1000);
+            if ($p['conversion_mode'] === 'fixed' && $gramsPerUnit > 0
+                && in_array($p['source_unit'], ['箱', '袋'], true)) {
+                $whole = intdiv((int)round($available * 1000), $gramsPerUnit);
+                $remaining = sprintf('%d %s（%.3f kg）', $whole, $p['source_unit'], $available);
+            }
+            throw new DomainException(sprintf(
+                '庫存不足：%s（%s）需要 %.3f %s，共 %.3f kg。目前現有 %.3f kg，其他訂單已預留 %.3f kg，剩餘可供本單 %s，還缺 %.3f kg。請調整數量或確認補貨後再試。',
+                $p['name'], $p['specification'], $quantity, $p['source_unit'], $weight,
+                (float)$p['on_hand_kg'], $held, $remaining, $weight - $available
+            ));
+        }
+        $db->prepare("INSERT INTO orders (order_id, source_id, customer_id, channel, received_date, status, delivery_date)
+            VALUES (?, ?, ?, ?, ?, 'reserved', ?)
+            ON DUPLICATE KEY UPDATE status = 'reserved', delivery_date = VALUES(delivery_date),
+                channel = VALUES(channel), customer_id = VALUES(customer_id)")
+            ->execute([$orderId, $id, $customer, $channel, $receivedDate, $date]);
+        $db->prepare("INSERT INTO order_lines VALUES (?, 1, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE sku_id = VALUES(sku_id), quantity = VALUES(quantity), quantity_kg = VALUES(quantity_kg)")
+            ->execute([$orderId, $sku, $quantity, $weight]);
+    }
+    $snapshot = state($db);
+    $db->commit();
+    echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+} catch (DomainException | JsonException $e) {
+    if (isset($db) && $db->inTransaction()) $db->rollBack();
+    http_response_code(422);
+    echo json_encode(['error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    if (isset($db) && $db->inTransaction()) $db->rollBack();
+    error_log($e->getMessage());
+    http_response_code(500);
+    echo '{"error":"資料庫暫時無法存取。"}';
+}
