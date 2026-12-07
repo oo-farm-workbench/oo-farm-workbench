@@ -12,7 +12,7 @@ function state(PDO $db): array {
     $orders = $db->query("SELECT o.source_id AS id, l.sku_id AS sku, l.quantity,
         l.quantity_kg, o.delivery_date AS date, o.channel, o.status
         FROM orders o JOIN order_lines l USING(order_id)
-        WHERE o.status IN ('reserved','shipped')
+        WHERE o.status IN ('reserved','shipped','cancelled')
         AND (o.source_id LIKE 'SRC-DEMO-%' OR o.source_id LIKE 'SRC-LINE-%' OR o.source_id LIKE 'SRC-PHONE-%')")->fetchAll();
     $shipments = $db->query("SELECT s.order_id, s.sku_id, s.lot_reference, s.quantity, s.quantity_kg,
         s.operator_name, s.shipped_at FROM shipments s ORDER BY s.shipped_at DESC")->fetchAll();
