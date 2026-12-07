@@ -41,6 +41,16 @@ function measure($raw, string $field = '數量'): float {
     return (float)$raw;
 }
 
+// 固定重量的箱裝、袋裝商品只能以整箱、整袋計數。
+function requireWholeUnits(array $product, float $quantity, string $field = '數量'): void {
+    if (($product['conversion_mode'] ?? '') === 'fixed'
+        && in_array($product['source_unit'] ?? '', ['箱', '袋'], true)
+        && floor($quantity) != $quantity) {
+        throw new DomainException(sprintf('%s必須是整數：這個商品以整%s計算，不能輸入 %s %s。',
+            $field, $product['source_unit'], rtrim(rtrim(sprintf('%.3f', $quantity), '0'), '.'), $product['source_unit']));
+    }
+}
+
 function evidence(array $input): array {
     $lot = trim(is_string($input['lot'] ?? null) ? $input['lot'] : '');
     $operator = trim(is_string($input['operator'] ?? null) ? $input['operator'] : '');
@@ -74,11 +84,12 @@ function postReceipt(PDO $db, array $input): void {
     $sku = $input['sku'] ?? '';
     $barcode = $input['barcode'] ?? '';
     if (!is_string($sku) || !is_string($barcode)) throw new DomainException('請掃描商品條碼。');
-    $stmt = $db->prepare("SELECT barcode, conversion_mode, kg_per_unit, on_hand_kg FROM products WHERE sku_id = ?");
+    $stmt = $db->prepare("SELECT barcode, source_unit, conversion_mode, kg_per_unit, on_hand_kg FROM products WHERE sku_id = ?");
     $stmt->execute([$sku]);
     $product = $stmt->fetch();
     if (!$product || $product['barcode'] !== $barcode) throw new DomainException('條碼與選取的商品規格不符。');
-    $quantity = measure($input['quantity'] ?? null);
+    $quantity = measure($input['quantity'] ?? null, '實收數量');
+    requireWholeUnits($product, $quantity, '實收數量');
     $weight = $product['conversion_mode'] === 'actual_weight'
         ? measure($input['weight'] ?? null) : round($quantity * (float)$product['kg_per_unit'], 3);
     if ($weight < .001 || (float)$product['on_hand_kg'] + $weight > 999999999.999) {
@@ -93,7 +104,7 @@ function postReceipt(PDO $db, array $input): void {
 
 function postShipment(PDO $db, string $orderId, array $input): void {
     $stmt = $db->prepare("SELECT o.status, l.sku_id, l.quantity, l.quantity_kg, p.barcode,
-        p.conversion_mode, a.available_kg FROM orders o JOIN order_lines l USING(order_id)
+        p.source_unit, p.conversion_mode, a.available_kg FROM orders o JOIN order_lines l USING(order_id)
         JOIN products p USING(sku_id) JOIN inventory_availability a USING(sku_id)
         WHERE o.order_id = ?");
     $stmt->execute([$orderId]);
@@ -105,7 +116,9 @@ function postShipment(PDO $db, string $orderId, array $input): void {
     if (($input['barcode'] ?? null) !== $item['barcode']) {
         throw new DomainException('條碼與訂單規格不符。');
     }
-    if (measure($input['quantity'] ?? null) !== (float)$item['quantity']) {
+    $shipQuantity = measure($input['quantity'] ?? null, '實出數量');
+    requireWholeUnits($item, $shipQuantity, '實出數量');
+    if ($shipQuantity !== (float)$item['quantity']) {
         throw new DomainException('實出數量與預留訂單不符。');
     }
     if ($item['conversion_mode'] === 'actual_weight'
@@ -162,6 +175,9 @@ try {
         exit;
     }
     $input = json_decode(file_get_contents('php://input'), true, 32, JSON_THROW_ON_ERROR);
+    if (!is_array($input)) {
+        throw new DomainException('請求格式錯誤：請傳送 JSON 物件。');
+    }
     if (($input['action'] ?? '') === 'receive') {
         $db->beginTransaction();
         $db->query("SELECT sku_id FROM products WHERE sku_id = 'SKU-A' FOR UPDATE")->fetchColumn();
@@ -232,6 +248,10 @@ try {
         if (!$parsed || $parsed->format('Y-m-d') !== $date) {
             throw new DomainException('缺少有效的交貨日期。請選擇年月日，並確認該日期存在。');
         }
+        $latest = (new DateTimeImmutable($receivedDate))->modify('+1 year')->format('Y-m-d');
+        if ($date < $receivedDate || $date > $latest) {
+            throw new DomainException(sprintf('交貨日期必須介於接單日 %s 到 %s 之間。', $receivedDate, $latest));
+        }
         $quantity = measure($input['quantity'] ?? null, '訂購數量');
         $sku = $input['sku'] ?? '';
         if (!is_string($sku) || $sku === '') throw new DomainException('這筆訂單尚未指定商品與包裝規格。請先選擇完整品項。');
@@ -239,6 +259,7 @@ try {
         $stmt->execute([$sku]);
         $p = $stmt->fetch();
         if (!$p) throw new DomainException('這個商品規格已不在目錄中。請按「重新讀取」，再選擇正確的商品與包裝。');
+        requireWholeUnits($p, $quantity, '訂購數量');
         $weight = $p['conversion_mode'] === 'actual_weight'
             ? measure($input['weight'] ?? null, '實秤總重量（kg）') : round($quantity * (float)$p['kg_per_unit'], 3);
         if ($weight < .001) throw new DomainException('訂購數量依商品規格換算後小於 0.001 kg。請核對數量與包裝規格。');
