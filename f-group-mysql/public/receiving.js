@@ -131,7 +131,7 @@ function receiptBlocker(product, scanned, ready) {
     return isWholeUnit(product) ? "還不能入庫：實收數量請填整數（以整" + product.source_unit + "計）。"
       : "還不能入庫：請填實收數量（0.001 到 999999）。";
   }
-  if (!get("receiptOperator").value.trim()) return "還不能入庫：請填確認人姓名。";
+  if (!get("receiptOperator").value.trim()) return "還不能入庫：請選擇確認人。";
   if (!get("receiptWeight").validity.valid) return "還不能入庫：這個商品要實秤，請填實收總重量（kg）。";
   return "";
 }

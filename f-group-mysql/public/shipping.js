@@ -142,7 +142,7 @@ function shipmentCheck() {
   else if (problem) blocker = "還不能出貨：" + problem;
   else if (!get("shipLot").validity.valid) blocker = "還不能出貨：請填批次編號（照標籤上印的「批次」）。";
   else if (!get("shipQty").validity.valid) blocker = "還不能出貨：請填實出數量，應為 " + Number(order.quantity) + " " + product.source_unit + "。";
-  else if (!get("shipOperator").value.trim()) blocker = "還不能出貨：請填確認人姓名。";
+  else if (!get("shipOperator").value.trim()) blocker = "還不能出貨：請選擇確認人。";
   else if (!get("shipWeight").validity.valid) blocker = "還不能出貨：這個商品要實秤，請填實秤重量（kg）。";
   showHint("shipHint", shipping ? "" : blocker);
 }
