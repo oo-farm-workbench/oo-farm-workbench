@@ -27,7 +27,7 @@
 <li><a href="#shipping" class="summary-item"><span>待出貨</span><strong id="sumToShip">–</strong><small id="sumToShipNote">筆交貨日已到</small></a></li>
 <li><a href="#inventory" class="summary-item" id="sumShortItem"><span>庫存不足</span><strong id="sumShort">–</strong><small id="sumShortNote">項可用不到 1 單位</small></a></li>
 </ul>
-<div class="step-head" id="orders"><span class="step-no">1</span><div><h2>訂單覆核預留</h2><p>點左側一筆訂單，核對內容後按「確認並預留」。</p></div></div>
+<div class="step-head" id="orders"><span class="step-no">1</span><div><h2>訂單覆核預留</h2><p>從接單待辦選一筆訊息，核對商品、數量和交期後按「確認並預留」。</p></div></div>
 <div class="grid">
 <aside class="card"><div class="split"><h2>蔬果接單待辦</h2><span id="queueCount" class="pill"></span></div><p id="lineStatus" class="caption" role="status"></p><div id="queue" class="queue"></div><p id="queueEmpty" class="caption" hidden>目前沒有待覆核的訂單。</p><details id="shippedBox" class="done-box" hidden><summary id="shippedSummary">已出貨</summary><div id="shippedQueue" class="queue"></div></details></aside>
 <section class="card"><div class="split"><h2 id="reviewHeading" tabindex="-1">訂單覆核</h2><span id="status" class="pill"></span></div>
@@ -54,7 +54,7 @@
   <ul id="reservedQueue" class="reserved-queue"></ul>
 </section>
 <section class="card stock" id="receiving">
-<div class="step-head"><span class="step-no">2</span><div><h2>進貨入庫</h2><p>選商品、掃描標籤、填數量，按「確認進貨並入庫」。</p></div></div>
+<div class="step-head"><span class="step-no">2</span><div><h2>進貨入庫</h2><p>選商品、掃描標籤，再填批次和實收數量。確認入庫後，現有庫存會增加。</p></div></div>
 <form id="receiptForm">
 <div class="grid shipping-grid">
 <div class="original">
@@ -74,7 +74,7 @@
 <p id="receiptFileName" class="caption" hidden></p>
 </fieldset>
 <div class="fields">
-<label>批次編號<input id="receiptLot" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" aria-describedby="receiptLotHint"></label>
+<label>批次編號<input id="receiptLot" placeholder="請照商品標籤的「批次」填寫" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" aria-describedby="receiptLotHint"></label>
 <label><span id="receiptQtyLabel">實收數量</span><input id="receiptQty" type="number" min="0.001" max="999999" step="0.001" required></label>
 <label>確認人<select id="receiptOperator" required><option value="">請選擇</option><option>Alice</option><option>Ben</option><option>Chloe</option><option>David</option><option>Emma</option></select></label>
 <label id="receiptWeightLabel" hidden>實收總重量（kg）<input id="receiptWeight" type="number" min="0.001" max="999999" step="0.001"></label>
@@ -89,8 +89,9 @@
 <h3>最近進貨紀錄</h3><ul class="shipping-history" id="receiptHistory"></ul>
 </section>
 <section class="card stock" id="shipping">
-<div class="step-head"><span class="step-no">3</span><div><h2>揀貨出貨</h2><p>選已預留的訂單、掃描條碼，按「確認出貨並扣帳」。</p></div></div>
-<label>待出貨訂單<select id="shipOrder"></select></label>
+<div class="step-head"><span class="step-no">3</span><div><h2>揀貨出貨</h2><p>選已預留的訂單，掃描貨品標籤，再填批次和實出數量。確認出貨後會扣除現有庫存並釋放該筆預留。</p></div></div>
+<label>待出貨訂單<select id="shipOrder" aria-describedby="shipOrderHelp"></select></label>
+<p id="shipOrderHelp" class="caption">找不到訂單時，先到 <a href="#orders">訂單覆核</a> 確認並預留。</p>
 <div class="grid shipping-grid">
 <div class="original"><strong>訂單要求</strong><p id="shipExpected"></p><strong>照片辨識</strong><p id="shipScanned"></p><img id="shipPreview" alt="出貨佐證照片預覽" hidden></div>
 <form id="shipForm">
