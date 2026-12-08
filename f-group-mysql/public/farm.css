@@ -326,3 +326,29 @@
   .fields { grid-template-columns: 1fr; }
 }
 .fields > label { align-self: start; }
+
+/* ---- 精簡版面：小橫幅、摘要只留數字、圖示 ---- */
+.brand .brand-mark svg { display: block; }
+.step-no svg { display: block; }
+.farm-hero { min-height: 0; grid-template-columns: 1fr 1fr; border-radius: 20px; }
+.hero-copy { padding: 22px clamp(20px, 4vw, 40px); }
+.hero-copy h1 { font-size: clamp(26px, 4vw, 34px); }
+.hero-visual { min-height: 120px; }
+.farm-hero .reload { margin-top: 12px; flex-wrap: wrap; }
+.farm-hero .btn.quiet { background: transparent; color: #fffdf2; border-color: #ffffff59; padding: 5px 12px; font-size: 14px; }
+.farm-hero .btn.quiet:hover { background: #ffffff1a; }
+.farm-hero .reload .feedback:not(:empty) { background: #ffffff1f; color: #e3ead7; }
+.farm-hero .reload .feedback.error:not(:empty) { background: #fbeae4; color: #a02e23; }
+.summary { margin-top: 16px; }
+.summary-item { grid-template-columns: 1fr auto; align-items: center; padding: 12px 16px; }
+.summary-item span { font-size: 14px; color: #3e5741; }
+.summary-item small { display: none; }
+.summary-item strong { font-size: 26px; }
+.unit-note { margin: 0 0 10px; }
+.unit-note summary { cursor: pointer; font-size: 13px; color: var(--green); }
+.unit-note .caption { margin: 6px 0 0; }
+@media (max-width: 650px) {
+  .farm-hero { grid-template-columns: 1fr; }
+  .hero-visual { min-height: 70px; }
+  .summary-item strong { font-size: 22px; }
+}

@@ -81,8 +81,8 @@ function loadState(state) {
   get("orderCustomer").replaceChildren(new Option("請選擇訂購客戶", ""),
     ...customers.map(customer => new Option(customer.display_name + " · " + customer.customer_id, customer.customer_id)));
   get("lineStatus").textContent = state.line_ready
-    ? "LINE 收件已啟用。按「重新讀取」查看最新訊息。"
-    : "LINE 官方帳號尚未連線。下方可操作示範訂單。";
+    ? "LINE 已連線，按「重新讀取」看最新訊息。"
+    : "LINE 尚未連線，以下為示範訂單。";
   get("orderCustomer").value = keepCustomer;
   get("sku").replaceChildren(new Option("請選擇商品", ""));
   for (const category of new Set(master.products.map(product => product.category))) {
