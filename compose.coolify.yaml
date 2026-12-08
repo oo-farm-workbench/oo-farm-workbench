@@ -3,11 +3,13 @@
 services:
   web:
     build: .
+    command: ["php", "-d", "display_errors=0", "-d", "auto_prepend_file=/coolify/coolify-forwarded-proto.php", "-S", "0.0.0.0:8080", "-t", "/app"]
     environment:
       OO_FARM_DB_DSN: "mysql:host=${OO_FARM_DB_HOST:?Set OO_FARM_DB_HOST};dbname=oo_farm_demo;charset=utf8mb4"
       OO_FARM_DB_USER: oo_farm
       OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
-      OO_FARM_LOCAL_HOST: 127.0.0.1:${OO_FARM_PORT:-8787},localhost:${OO_FARM_PORT:-8787}
+      # 允許開啟工作台的網址（逗號分隔），在 Coolify 環境變數設定，例如 127.0.0.1:8787,localhost:8787,line-bot.nycu.site
+      OO_FARM_LOCAL_HOST: ${OO_FARM_LOCAL_HOST:-127.0.0.1:8787,localhost:8787}
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
     ports:
@@ -15,4 +17,5 @@ services:
     volumes:
       - ./f-group-mysql/public:/app:ro
       - ./f-group-mysql/cli:/tools:ro
+      - ./docker/coolify-forwarded-proto.php:/coolify/coolify-forwarded-proto.php:ro
     restart: unless-stopped
