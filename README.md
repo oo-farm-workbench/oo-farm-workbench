@@ -8,6 +8,10 @@
 - [原始程式與商品標籤](f-group-mysql)。工作台的進貨選檔可直接瀏覽專案的標籤資料夾，共有 48 個商品規格的可試掃標籤。
 - [完整原始碼 ZIP](oo-farm-workbench-source.zip)。也可以在 GitHub 按 **Code → Download ZIP** 下載整份儲存庫。
 
+## 傳真整合預覽
+
+- [傳真工作台本機設定、操作與驗收範圍](docs/fax-workbench.md)。先使用本機私有環境，參照文件套用核准的 Migration。
+
 ## 本機試用
 
 先啟動 Docker Desktop，在儲存庫根目錄執行：
