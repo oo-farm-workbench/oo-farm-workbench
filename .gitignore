@@ -3,3 +3,19 @@
 !.env.example
 *.log
 .speech-models/
+
+# Local fax and database artifacts (keep configuration examples and synthetic fixtures).
+/oo-farm-ai-config.php
+/oo-farm-db.php
+/oo-farm-*-db.php
+/oo-farm-*-private/
+/rate-limit.json
+/rate-limit.lock
+/fax-originals/
+/replay/
+/backups/
+/test-results/
+/playwright-report/
+*.dump.sql
+*.backup.sql
+*.sql.gz

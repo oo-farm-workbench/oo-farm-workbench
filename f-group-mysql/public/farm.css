@@ -352,3 +352,36 @@
   .hero-visual { min-height: 70px; }
   .summary-item strong { font-size: 22px; }
 }
+
+#fax > summary { cursor: pointer; color: var(--green); font-weight: 650; }
+#fax .caption { margin-top: 8px; }
+#fax .fax-library { max-width: 32rem; margin-bottom: 12px; }
+#fax .fax-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+#fax .fax-original img, #fax .fax-original object { display: block; width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+#fax .fax-original img { max-height: 480px; object-fit: contain; }
+#fax .fax-original object { min-height: 380px; }
+#fax #faxDownload { display: inline-block; margin-top: 10px; }
+#fax .fax-fields { display: grid; grid-template-columns: minmax(8rem, auto) minmax(0, 1fr); gap: 5px 12px; }
+#fax .fax-fields dd { margin: 0; overflow-wrap: anywhere; }
+#fax td { white-space: normal; }
+#fax .fax-issues { color: #a02e23; }
+#fax #faxRunHistory li { margin-bottom: 6px; }
+@media (max-width: 740px) { #fax .fax-layout { grid-template-columns: 1fr; } }
+
+#fax #faxReview { margin-top: 18px; }
+#fax .fax-review-editor { border: 0; padding: 0; min-width: 0; }
+#fax .fax-review-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+#fax #faxReviewLines select { min-width: 10rem; }
+#fax #faxReviewLines input:not([type=checkbox]) { min-width: 5rem; }
+#fax #faxReviewLines input[type=checkbox] { width: auto; }
+#fax #faxReviewResolutions { display: grid; gap: 8px; }
+#fax #faxReviewVersionPreview { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
+
+.fax-order-actions { display: grid; justify-items: start; gap: .5rem; margin-top: 1rem; }
+.fax-order-details ol { padding-inline-start: 1.4rem; }
+.fax-order-details li { margin-block: .35rem; }
+
+@media (min-width: 1050px) {
+  #fax.fax-manual-mode .fax-workspace { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); gap: 16px; }
+  #fax.fax-manual-mode .fax-layout { display: block; position: sticky; top: 12px; align-self: start; max-height: calc(100vh - 24px); overflow: auto; }
+}

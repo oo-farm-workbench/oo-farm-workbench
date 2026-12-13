@@ -28,7 +28,23 @@ function state(PDO $db): array {
         i.weight_kg AS weight, i.delivery_date AS date, i.review_note
         FROM phone_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
         ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
+    $faxOrders = [];
+    $reservedFaxOrders = [];
+    $faxModule = dirname(__DIR__) . '/lib/fax-pending-orders.php';
+    if (is_file($faxModule) && $db->query('SELECT DATABASE()')->fetchColumn() === 'oo_farm_integration') {
+        require_once $faxModule;
+        if (faxOrderSchemaReady($db)) {
+            foreach (faxOrderQueues($db) as $faxOrder) {
+                if ($faxOrder['status'] === 'reserved') {
+                    $reservedFaxOrders[] = $faxOrder;
+                } else {
+                    $faxOrders[] = $faxOrder;
+                }
+            }
+        }
+    }
     return ['products' => $products, 'orders' => $orders, 'shipments' => $shipments, 'receipts' => $receipts,
+        'fax_pending_orders' => $faxOrders, 'fax_reserved_orders' => $reservedFaxOrders,
         'customers' => $customers, 'line_sources' => $lineSources, 'phone_sources' => $phoneSources,
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
 }
@@ -178,9 +194,14 @@ try {
     if (!is_array($input)) {
         throw new DomainException('請求格式錯誤：請傳送 JSON 物件。');
     }
+    foreach (['source', 'source_id', 'order_id'] as $orderField) {
+        if (is_string($input[$orderField] ?? null) && preg_match('/^(?:ORD-)?SRC-FAX-/i', $input[$orderField])) {
+            throw new DomainException('請從傳真訂單詳情操作整單預留。修改、取消、揀貨及出貨尚未開放。');
+        }
+    }
     if (($input['action'] ?? '') === 'receive') {
         $db->beginTransaction();
-        $db->query("SELECT sku_id FROM products WHERE sku_id = 'SKU-A' FOR UPDATE")->fetchColumn();
+        lockWorkbenchInventory($db);
         postReceipt($db, $input);
         $snapshot = state($db);
         $db->commit();
@@ -203,8 +224,7 @@ try {
         throw new DomainException('找不到訂單來源或操作。請按「重新讀取」後再試。');
     }
     $db->beginTransaction();
-    // Serialize workbench inventory mutations before reading current reservations.
-    $db->query("SELECT sku_id FROM products WHERE sku_id = 'SKU-A' FOR UPDATE")->fetchColumn();
+    lockWorkbenchInventory($db);
     $receivedDate = '2026-11-30';
     if ($isLine || $isPhone) {
         $find = $db->prepare($isLine

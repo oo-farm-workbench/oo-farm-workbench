@@ -15,6 +15,14 @@ function connectFarmDatabase(): PDO {
          PDO::ATTR_EMULATE_PREPARES => false]);
 }
 
+function lockWorkbenchInventory(PDO $db): void {
+    // All workbench changes affecting availability take this lock before other inventory reads or writes.
+    if (!$db->inTransaction()
+        || $db->query("SELECT sku_id FROM products WHERE sku_id = 'SKU-A' FOR UPDATE")->fetchColumn() !== 'SKU-A') {
+        throw new RuntimeException('Workbench inventory lock unavailable.');
+    }
+}
+
 function isLocalWorkbenchRequest(): bool {
     $host = $_SERVER['HTTP_HOST'] ?? '';
     $configuredHost = getenv('OO_FARM_LOCAL_HOST');

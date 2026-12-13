@@ -1,0 +1,184 @@
+{
+  "type": "object",
+  "properties": {
+    "customer_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "order_date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "order_date_label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delivery_date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "product_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "package_spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_weight_kg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "raw_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "product_name",
+          "package_spec",
+          "quantity",
+          "unit",
+          "actual_weight_kg",
+          "page",
+          "raw_text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "customer_name",
+              "order_date",
+              "delivery_date",
+              "notes"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "raw_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "page",
+          "raw_text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "line_number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "unclear",
+              "ambiguous",
+              "undetermined"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "line_number",
+          "page",
+          "reason",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "customer_name",
+    "order_date",
+    "order_date_label",
+    "delivery_date",
+    "notes",
+    "items",
+    "evidence",
+    "issues"
+  ],
+  "additionalProperties": false
+}

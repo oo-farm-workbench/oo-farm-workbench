@@ -15,6 +15,12 @@ const orders = new Map();
 let liveSources = [];
 let customers = master.customers;
 let selected = line;
+let faxPendingOrders = [];
+let faxReservedOrders = [];
+let reservingFaxOrder = null;
+let faxReservationMessage = null;
+const shownFaxOrders = () => [...faxPendingOrders, ...faxReservedOrders];
+let selectedFaxOrderId = new URLSearchParams(location.search).get("fax-order");
 let reviewSaving = false;
 // 使用者改過覆核欄位、還沒送出時為 true；進貨或出貨重新載入資料時不覆蓋這些輸入。
 let reviewDirty = false;
@@ -72,6 +78,9 @@ function loadState(state) {
     orders.set(order.id, {...order, weight: order.quantity_kg,
       source: order.id === line.source_id && order.channel === "PHONE" ? phone.source_id : order.id});
   }
+  faxPendingOrders = state.fax_pending_orders ?? [];
+  faxReservedOrders = state.fax_reserved_orders ?? [];
+  if (!shownFaxOrders().some(order => order.order_id === selectedFaxOrderId)) selectedFaxOrderId = null;
   liveSources = [
     ...(state.line_sources ?? []).map(source => ({...source, channel:"LINE", live:true})),
     ...(state.phone_sources ?? []).map(source => ({...source, channel:"PHONE", live:true})),
@@ -207,7 +216,7 @@ function sourceButton(source, reserved = false) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "source";
-  button.setAttribute("aria-pressed", String(source === selected));
+  button.setAttribute("aria-pressed", String(!selectedFaxOrderId && source === selected));
   const channel = document.createElement("small");
   channel.textContent = source.live ? (source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE · " + source.received_at.slice(0, 16))
     : ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真"})[source.channel];
@@ -221,6 +230,7 @@ function sourceButton(source, reserved = false) {
   }
   button.append(channel, original);
   button.addEventListener("click", () => {
+    selectedFaxOrderId = null;
     selected = source;
     reviewDirty = false;
     render();
@@ -236,8 +246,135 @@ function sourceButton(source, reserved = false) {
   return button;
 }
 
+function faxOrderButton(order) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "source";
+  button.setAttribute("aria-pressed", String(order.order_id === selectedFaxOrderId));
+  const channel = document.createElement("small");
+  channel.append(statusBadge(order.status), " 傳真 · " + order.lines.length + " 個品項");
+  const title = document.createElement("strong");
+  const customer = customers.find(item => item.customer_id === order.customer_id);
+  title.textContent = (customer?.display_name ?? order.customer_id) + " · " + order.original_name;
+  button.append(channel, title);
+  button.addEventListener("click", () => {
+    selectedFaxOrderId = order.order_id;
+    render();
+    get("reviewHeading").focus();
+  });
+  return button;
+}
+
+function renderFaxPendingOrder(order) {
+  const customer = customers.find(item => item.customer_id === order.customer_id);
+  get("status").className = "pill badge badge-" + order.status;
+  get("status").textContent = STATUS_LABELS[order.status];
+  get("metadata").textContent = (customer?.display_name ?? order.customer_id) + " · " + order.order_id;
+  get("original").textContent = order.notes ? "建單備註：" + order.notes : "";
+  get("voiceReviewNote").hidden = true;
+  const details = get("faxPendingOrderDetails");
+  details.replaceChildren();
+  const dates = document.createElement("p");
+  dates.textContent = "文件訂單日 " + order.order_date + " · 收件 " + order.received_date + " · 交貨 " + order.delivery_date;
+  const lines = document.createElement("ol");
+  const pending = order.status === "pending";
+  const label = pending ? "需求 " : "已預留 ";
+  const totalBySku = new Map();
+  for (const line of order.lines) {
+    totalBySku.set(line.sku_id, (totalBySku.get(line.sku_id) ?? 0) + Math.round(Number(line.quantity_kg) * 1000));
+  }
+  for (const line of order.lines) {
+    const row = document.createElement("li");
+    const available = opening.get(line.sku_id) - heldBySku.get(line.sku_id);
+    const gap = totalBySku.get(line.sku_id) - Math.max(0, available);
+    row.textContent = [line.sku_id, line.name, line.specification, line.quantity + " " + line.source_unit,
+      label + kgText(Math.round(Number(line.quantity_kg) * 1000)),
+      "可用 " + kgText(available)].join(" · ");
+    if (pending && gap > 0) {
+      row.append(" · 尚缺 " + kgText(gap));
+      row.classList.add("error");
+    }
+    lines.append(row);
+  }
+  const total = document.createElement("p");
+  total.textContent = "總需求 " + kgText(order.total_grams);
+  const trace = document.createElement("p");
+  const original = document.createElement("a");
+  original.href = "?" + new URLSearchParams({fax: order.fax_id}) + "#fax";
+  original.textContent = "查看傳真原件";
+  const review = document.createElement("a");
+  review.href = "?" + new URLSearchParams({fax: order.fax_id, review: order.review_revision_no}) + "#fax";
+  review.textContent = "建單核對版本 " + order.review_revision_no;
+  trace.append(original, " · ", review, order.source_type === "MANUAL"
+    ? " · 人工輸入" : " · 辨識第 " + order.source_attempt_no + " 次");
+  const notice = document.createElement("p");
+  notice.className = "caption";
+  notice.textContent = "傳真訂單的修改、取消、揀貨及出貨尚未開放。";
+  details.append(dates, lines, total, trace);
+  if (pending) {
+    const action = document.createElement("button");
+    action.type = "button";
+    action.id = "faxReserveOrder";
+    action.className = "btn";
+    action.disabled = reservingFaxOrder !== null;
+    action.textContent = reservingFaxOrder === order.order_id ? "正在檢查並預留…" : "確認並整單預留";
+    action.addEventListener("click", () => submitFaxReservation(order.order_id));
+    details.append(action);
+  }
+  const note = document.createElement("p");
+  note.className = "feedback";
+  note.id = "faxReservationResult";
+  note.setAttribute("role", "status");
+  const message = faxReservationMessage?.id === order.order_id ? faxReservationMessage : null;
+  note.classList.toggle("error", message?.error === true);
+  note.textContent = message?.text ?? (pending ? "確認後，系統會重新檢查全部品項庫存。" : "整張訂單已完成預留。");
+  details.append(note, notice);
+}
+
+async function submitFaxReservation(id) {
+  if (reservingFaxOrder !== null) return;
+  reservingFaxOrder = id;
+  faxReservationMessage = null;
+  render();
+  try {
+    const response = await fetch("fax-api.php?action=reserve-fax", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({order_id: id}),
+    });
+    const data = await response.json();
+    if (data.shortages?.length) {
+      const labels = data.shortages.map(item => item.sku_id + " 還缺 " + Number(item.shortage_kg).toFixed(3) + " kg");
+      faxReservationMessage = {id, error: true, text: "整張訂單維持待覆核。缺貨：" + labels.join("、")};
+    } else if (!response.ok || data.status !== "reserved") {
+      const messages = {
+        fax_order_master_changed: "商品規格或客戶主檔已變更，請先核對差異。",
+        fax_order_review_blocked: "建單核對版本有待確認項目，請核對來源。",
+        fax_order_source_mismatch: "訂單資料與建單來源不一致，請核對日期、客戶及來源。",
+        fax_order_line_mismatch: "訂單明細與建單來源不一致，請核對 SKU、數量及需求重量。",
+        fax_order_status_conflict: "目前訂單狀態無法預留，請重新讀取。",
+        fax_order_not_found: "找不到此傳真訂單，請重新讀取。",
+        fax_stock_unavailable: "無法核對部分商品庫存，請重新讀取。",
+      };
+      faxReservationMessage = {id, error: true, text: messages[data.error] ?? "無法確認預留結果，請重新讀取後再試。"};
+    } else {
+      faxReservationMessage = {id, text: data.already_reserved ? "整張訂單已預留，請查閱既有結果。" : "已完成整單預留。"};
+    }
+    await request();
+  } catch {
+    faxReservationMessage = {id, error: true, text: "目前無法確認最新狀態，請按「重新讀取」核對結果。"};
+  } finally {
+    reservingFaxOrder = null;
+    render();
+  }
+}
+
+document.addEventListener("farm:fax-order-created", event => {
+  selectedFaxOrderId = event.detail.order_id;
+  request().catch(error => feedback(error.message, true));
+});
+
 function renderQueues() {
-  const pending = [];
+  const pending = faxPendingOrders.map(faxOrderButton);
   const shipped = [];
   const reserved = new Map();
   for (const source of [...liveSources, ...inbox.sources]) {
@@ -258,9 +395,10 @@ function renderQueues() {
   get("shippedBox").hidden = shipped.length === 0;
   get("shippedSummary").textContent = "已出貨 " + shipped.length + " 筆（點開查看）";
   get("shippedQueue").replaceChildren(...shipped);
-  get("reservedEmpty").hidden = reserved.size > 0;
-  get("reservedCount").hidden = reserved.size === 0;
-  get("reservedCount").textContent = reserved.size + " 筆";
+  const reservedCount = reserved.size + faxReservedOrders.length;
+  get("reservedEmpty").hidden = reservedCount > 0;
+  get("reservedCount").hidden = reservedCount === 0;
+  get("reservedCount").textContent = reservedCount + " 筆";
   get("reservedQueue").replaceChildren(...[...reserved].map(([id, sources]) => {
     const order = orders.get(id);
     const customer = customers.find(item => item.customer_id === sources[0].customer_id);
@@ -274,10 +412,25 @@ function renderQueues() {
     details.textContent = display(order.sku) + " × " + Number(order.quantity) + " " + product.source_unit + " · " + order.date + " 交貨";
     card.append(title, details, ...sources.map(source => sourceButton(source, true)));
     return card;
+  }), ...faxReservedOrders.map(order => {
+    const card = document.createElement("li");
+    card.className = "reserved-order";
+    card.append(faxOrderButton(order));
+    return card;
   }));
 }
 
 function render() {
+  const faxOrder = shownFaxOrders().find(order => order.order_id === selectedFaxOrderId);
+  get("review").hidden = Boolean(faxOrder);
+  get("faxPendingOrderDetails").hidden = !faxOrder;
+  if (faxOrder) {
+    renderFaxPendingOrder(faxOrder);
+    renderQueues();
+    renderStock();
+    renderSummary();
+    return;
+  }
   const id = docId(selected);
   const order = orders.get(id);
   const status = statusOf(selected);
@@ -331,9 +484,9 @@ function stockLevel(product) {
 }
 function renderSummary() {
   const sources = [...liveSources, ...inbox.sources];
-  get("sumPending").textContent = sources.filter(source => ["pending", "cancelled"].includes(statusOf(source))).length;
+  get("sumPending").textContent = sources.filter(source => ["pending", "cancelled"].includes(statusOf(source))).length + faxPendingOrders.length;
   const reserved = [...orders.values()].filter(order => order.status === "reserved");
-  get("sumReserved").textContent = reserved.length;
+  get("sumReserved").textContent = reserved.length + faxReservedOrders.length;
   const today = new Date().toLocaleDateString("sv-SE");
   get("sumToShip").textContent = reserved.filter(order => order.date <= today).length;
   get("sumToShipNote").textContent = "筆交貨日已到（共 " + reserved.length + " 筆可出貨）";
