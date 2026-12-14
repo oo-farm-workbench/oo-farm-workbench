@@ -25,6 +25,11 @@ let reviewSaving = false;
 // 使用者改過覆核欄位、還沒送出時為 true；進貨或出貨重新載入資料時不覆蓋這些輸入。
 let reviewDirty = false;
 let firstLoad = true;
+const AUTO_REFRESH_INTERVAL = 10_000;
+let activeRequests = 0;
+let requestVersion = 0;
+let appliedSnapshot = null;
+let autoRefreshFailed = false;
 const STATUS_LABELS = {pending:"待覆核", reserved:"已預留", shipped:"已出貨", cancelled:"已取消"};
 const isWholeUnit = product => product?.mode === "fixed" && ["箱", "袋"].includes(product.source_unit);
 const kgText = grams => (grams / 1000).toFixed(3) + " kg";
@@ -64,6 +69,13 @@ const feedback = (message, error = false) => {
 function loadState(state) {
   const keepSku = get("sku").value;
   const keepCustomer = get("orderCustomer").value;
+  const nextCustomers = state.customers ?? master.customers;
+  const customerOptionsChanged = firstLoad || nextCustomers.length !== customers.length ||
+    nextCustomers.some((customer, index) => customer.customer_id !== customers[index].customer_id ||
+      customer.display_name !== customers[index].display_name);
+  const productOptionsChanged = firstLoad || state.products.length !== master.products.length ||
+    state.products.some((product, index) => ["sku_id", "category", "name", "spec"]
+      .some(field => product[field] !== master.products[index][field]));
   master.products = state.products.map(product => ({...product, active:true}));
   products.clear();
   rules.clear();
@@ -85,24 +97,32 @@ function loadState(state) {
     ...(state.line_sources ?? []).map(source => ({...source, channel:"LINE", live:true})),
     ...(state.phone_sources ?? []).map(source => ({...source, channel:"PHONE", live:true})),
   ].sort((a,b) => b.received_at.localeCompare(a.received_at));
-  if (selected.live) selected = liveSources.find(source => source.source_id === selected.source_id) ?? line;
-  customers = state.customers ?? master.customers;
-  get("orderCustomer").replaceChildren(new Option("請選擇訂購客戶", ""),
-    ...customers.map(customer => new Option(customer.display_name + " · " + customer.customer_id, customer.customer_id)));
-  get("lineStatus").textContent = state.line_ready
-    ? "LINE 已連線，按「重新讀取」看最新訊息。"
-    : "LINE 尚未連線，以下為示範訂單。";
-  get("orderCustomer").value = keepCustomer;
-  get("sku").replaceChildren(new Option("請選擇商品", ""));
-  for (const category of new Set(master.products.map(product => product.category))) {
-    const group = document.createElement("optgroup");
-    group.label = category;
-    for (const product of master.products.filter(item => item.category === category)) {
-      group.append(new Option(display(product.sku_id), product.sku_id));
-    }
-    get("sku").append(group);
+  if (selected.live) {
+    const refreshedSource = liveSources.find(source => source.source_id === selected.source_id);
+    if (!refreshedSource) reviewDirty = false;
+    selected = refreshedSource ?? line;
   }
-  get("sku").value = keepSku;
+  customers = nextCustomers;
+  if (customerOptionsChanged) {
+    get("orderCustomer").replaceChildren(new Option("請選擇訂購客戶", ""),
+      ...customers.map(customer => new Option(customer.display_name + " · " + customer.customer_id, customer.customer_id)));
+    get("orderCustomer").value = keepCustomer;
+  }
+  get("lineStatus").textContent = state.line_ready
+    ? "LINE 已連線，待辦會自動更新。"
+    : "LINE 尚未連線。工作台會自動更新待辦。";
+  if (productOptionsChanged) {
+    get("sku").replaceChildren(new Option("請選擇商品", ""));
+    for (const category of new Set(master.products.map(product => product.category))) {
+      const group = document.createElement("optgroup");
+      group.label = category;
+      for (const product of master.products.filter(item => item.category === category)) {
+        group.append(new Option(display(product.sku_id), product.sku_id));
+      }
+      get("sku").append(group);
+    }
+    get("sku").value = keepSku;
+  }
   if (firstLoad) {
     // 第一次開啟時直接選第一筆待覆核來源，不要停在已出貨的單。
     firstLoad = false;
@@ -111,20 +131,36 @@ function loadState(state) {
   render();
   document.dispatchEvent(new CustomEvent("farm:state", {detail:state}));
 }
-async function request(payload) {
-  let response;
+async function request(payload, {automatic = false} = {}) {
+  const version = ++requestVersion;
+  const superseded = () => automatic && (version !== requestVersion || reservingFaxOrder !== null);
+  activeRequests++;
   try {
-    response = await fetch("api.php", payload ? {
+    const options = payload ? {
       method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
-    } : undefined);
-  } catch {
-    throw new Error("連不到工作台伺服器。請確認本機服務正在執行，再按「重新讀取」核對訂單狀態。");
+    } : {cache:"no-store"};
+    if (automatic) options.signal = AbortSignal.timeout(8000);
+    let response;
+    try {
+      response = await fetch("api.php", options);
+    } catch {
+      if (superseded()) return false;
+      throw new Error("連不到工作台伺服器。請確認本機服務正在執行，再按「重新讀取」核對訂單狀態。");
+    }
+    const snapshot = await response.text().catch(() => "");
+    if (superseded()) return false;
+    if (automatic && response.ok && snapshot === appliedSnapshot) return true;
+    let state;
+    try { state = JSON.parse(snapshot); } catch { state = null; }
+    if (!response.ok || !state) {
+      throw new Error(state?.error ?? "伺服器回應異常（HTTP " + response.status + "）。請按「重新讀取」核對訂單狀態後再試。");
+    }
+    loadState(state);
+    appliedSnapshot = snapshot;
+    return true;
+  } finally {
+    activeRequests--;
   }
-  const state = await response.json().catch(() => null);
-  if (!response.ok || !state) {
-    throw new Error(state?.error ?? "伺服器回應異常（HTTP " + response.status + "）。請按「重新讀取」核對訂單狀態後再試。");
-  }
-  loadState(state);
 }
 function receivedDateOf(source) {
   if (!source.live) return "2026-11-30";
@@ -578,15 +614,31 @@ function reloadStatus(message, error = false) {
   get("reloadStatus").textContent = message;
   get("reloadStatus").classList.toggle("error", error);
 }
+async function refreshAutomatically() {
+  if (document.hidden || activeRequests || reservingFaxOrder !== null) return;
+  try {
+    if (await request(undefined, {automatic:true}) && autoRefreshFailed) {
+      autoRefreshFailed = false;
+      reloadStatus("已恢復自動更新。");
+    }
+  } catch {
+    if (!autoRefreshFailed) reloadStatus("暫時無法自動更新，稍後會重試。", true);
+    autoRefreshFailed = true;
+  }
+}
 get("reset").addEventListener("click", () => {
   reloadStatus("讀取中…");
-  request().then(() => reloadStatus("已重新讀取資料庫（" + new Date().toLocaleTimeString("zh-TW", {hour12:false}) + "）。"))
-    .catch(error => reloadStatus(error.message, true));
+  request().then(() => {
+    autoRefreshFailed = false;
+    reloadStatus("已重新讀取資料庫（" + new Date().toLocaleTimeString("zh-TW", {hour12:false}) + "）。");
+  }).catch(error => reloadStatus(error.message, true));
 });
 get("confirm").disabled = true;
 document.addEventListener("DOMContentLoaded", () => {
   request().catch(error => {
-    feedback(error.message, true);
+    autoRefreshFailed = true;
     reloadStatus(error.message, true);
   });
+  window.setInterval(refreshAutomatically, AUTO_REFRESH_INTERVAL);
+  document.addEventListener("visibilitychange", refreshAutomatically);
 });
