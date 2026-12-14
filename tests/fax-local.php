@@ -22,7 +22,7 @@ function rejectedFax(callable $operation, string $reason): bool
 }
 
 $fixtures = __DIR__ . '/fixtures/fax/';
-foreach (['multiple-text.pdf' => 'application/pdf', 'scanned.pdf' => 'application/pdf',
+foreach (['multiple-text.pdf' => 'application/pdf', 'fax-heri.pdf' => 'application/pdf',
     'missing-unit.png' => 'image/png', 'blurred.jpg' => 'image/jpeg', 'instruction.pdf' => 'application/pdf'] as $file => $mime) {
     $bytes = file_get_contents($fixtures . $file);
     expectFax(faxFileType($bytes) === $mime, $file . ' format check');
