@@ -15,6 +15,8 @@
 
 把 [AI 設定範例](../oo-farm-ai-config.example.php) 複製至工作目錄外的私有 PHP 設定檔。設定 `OO_FARM_AI_CONFIG` 指向副本。範例金鑰留空，線上模式預設停用。需要線上測試時才由授權人寫入憑證並開啟 `enabled`，使用程式支援的模型、端點及 API 版本。確認速率、用量限制與資料傳送政策，避免把憑證或真實客戶資料放入 repository 或測試證據。
 
+Coolify 部署（`compose.coolify.yaml`）已內建設定檔 `docker/oo-farm-ai-config.php`，模型固定為 `gemini-3.5-flash-lite`。金鑰填在 Coolify 環境變數 `OO_FARM_GEMINI_API_KEY`，留空即停用；本機速率上限用 `OO_FARM_AI_REQUESTS_PER_MINUTE`（預設 10）、`OO_FARM_AI_REQUESTS_PER_DAY`（預設 500）調整，計數檔存在 named volume `oo-farm-ai-private`。
+
 ~~~text
 <私有設定根目錄>/
     <AI 設定檔>.php

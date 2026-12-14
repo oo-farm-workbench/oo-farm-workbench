@@ -18,6 +18,11 @@ services:
       OO_FARM_S3_BUCKET: ${OO_FARM_S3_BUCKET:-}
       OO_FARM_S3_ACCESS_KEY: ${OO_FARM_S3_ACCESS_KEY:-}
       OO_FARM_S3_SECRET_KEY: ${OO_FARM_S3_SECRET_KEY:-}
+      # 傳真 AI 辨識（Gemini）：設定檔在 docker/oo-farm-ai-config.php，金鑰填 Coolify 的 OO_FARM_GEMINI_API_KEY
+      OO_FARM_AI_CONFIG: /oo-farm-ai/oo-farm-ai-config.php
+      OO_FARM_GEMINI_API_KEY: ${OO_FARM_GEMINI_API_KEY:-}
+      OO_FARM_AI_REQUESTS_PER_MINUTE: ${OO_FARM_AI_REQUESTS_PER_MINUTE:-10}
+      OO_FARM_AI_REQUESTS_PER_DAY: ${OO_FARM_AI_REQUESTS_PER_DAY:-500}
     ports:
       - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
     volumes:
@@ -25,6 +30,9 @@ services:
       - ./f-group-mysql/lib:/srv/workbench/lib:ro
       - ./f-group-mysql/cli:/tools:ro
       - ./docker/coolify-forwarded-proto.php:/coolify/coolify-forwarded-proto.php:ro
+      - ./docker/oo-farm-ai-config.php:/oo-farm-ai/oo-farm-ai-config.php:ro
+      # 本機額度計數檔（rate-limit.json），重新部署要保留，所以用 named volume
+      - oo-farm-ai-private:/oo-farm-ai/oo-farm-ai-private
     restart: unless-stopped
   # LINE 語音轉寫 worker：webhook 只把語音排入 line_audio_jobs，這個容器負責下載、轉寫、寫成草稿。
   # 語音辨識：OO_FARM_WHISPER_URL 指向 whisper-server（ampere 上的 oofarm-whisper），或雲端 STT（見 README）。
@@ -49,3 +57,6 @@ services:
       - ./f-group-mysql/lib:/srv/workbench/lib:ro
       - ./f-group-mysql/cli:/tools:ro
     restart: unless-stopped
+
+volumes:
+  oo-farm-ai-private:
