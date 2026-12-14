@@ -111,6 +111,19 @@ try {
             }
         }
         $db->commit();
+        // 客戶收回語音：原始錄音也一併從 MinIO 刪掉（失敗只記 log，不影響回覆 LINE）。
+        if ($unsentIds && is_file(dirname(__DIR__) . '/lib/object-storage.php')) {
+            require_once dirname(__DIR__) . '/lib/object-storage.php';
+            try {
+                if (objectStorageEnabled()) {
+                    foreach ($unsentIds as $id) {
+                        if (preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id)) objectDelete('voice/line/' . $id);
+                    }
+                }
+            } catch (ObjectStorageException $e) {
+                error_log('LINE audio object delete failed: ' . $e->getMessage());
+            }
+        }
     }
     echo '{"ok":true}';
 } catch (Throwable $e) {

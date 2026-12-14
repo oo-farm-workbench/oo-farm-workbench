@@ -494,6 +494,13 @@ function render() {
   const sender = selected.sender_code ? " · 聯絡代碼 " + selected.sender_code : "";
   get("metadata").textContent = (customer?.display_name ?? "請選擇客戶") + " · " + origin + sender;
   get("original").textContent = selected.unsent_at ? "客戶已收回這則 LINE 訊息。" : selected.raw_text;
+  const player = get("voiceAudio");
+  const audioUrl = isAudio && Number(selected.has_audio) ? "voice-audio.php?source_id=" + encodeURIComponent(selected.source_id) : "";
+  player.hidden = !audioUrl;
+  if (player.dataset.src !== audioUrl) {
+    player.dataset.src = audioUrl;
+    if (audioUrl) player.src = audioUrl; else player.removeAttribute("src");
+  }
   const shownQuantity = isAudio && selected.quantity && selected.source_unit
     ? "辨識的數量：" + Number(selected.quantity) + " " + selected.source_unit + "。 " : "";
   get("voiceReviewNote").hidden = !isAudio;

@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS phone_inbox (
     weight_kg DECIMAL(12,3),
     delivery_date DATE,
     review_note VARCHAR(500) NOT NULL,
+    audio_key VARCHAR(200) CHARACTER SET ascii NULL,
     INDEX idx_phone_received (received_at, source_id),
     FOREIGN KEY (customer_id) REFERENCES customers (customer_id),
     FOREIGN KEY (sku_id) REFERENCES products (sku_id)

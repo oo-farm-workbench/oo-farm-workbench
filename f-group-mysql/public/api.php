@@ -23,7 +23,10 @@ function state(PDO $db): array {
         FROM line_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
         WHERE i.unsent_at IS NULL OR o.status IN ('reserved','shipped')
         ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
+    $hasAudioKey = (bool)$db->query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE()
+        AND table_name = 'phone_inbox' AND column_name = 'audio_key'")->fetchColumn();
     $phoneSources = $db->query("SELECT i.source_id, i.raw_text, i.received_at, i.call_date,
+        " . ($hasAudioKey ? "i.audio_key IS NOT NULL" : "FALSE") . " AS has_audio,
         COALESCE(o.customer_id, i.customer_id) AS customer_id, i.sku_id AS sku, i.quantity, i.source_unit,
         i.weight_kg AS weight, i.delivery_date AS date, i.review_note
         FROM phone_inbox i LEFT JOIN orders o ON o.source_id = i.source_id

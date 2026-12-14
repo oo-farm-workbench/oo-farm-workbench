@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// LINE 語音轉寫 worker：從 line_audio_jobs 取出待處理語音 → 向 LINE 下載音檔 → 轉寫 → 寫入 phone_inbox 草稿。
+// LINE 語音轉寫 worker：從 line_audio_jobs 取出待處理語音 → 向 LINE 下載音檔 → 存進 MinIO → 轉寫 → 寫入 phone_inbox 草稿。
 // 用法：php /tools/process-line-audio.php          處理目前所有到期的工作後結束（適合排程）
 //       php /tools/process-line-audio.php --loop   常駐，每 OO_FARM_LINE_AUDIO_POLL_SECONDS 秒檢查一次
 require_once __DIR__ . '/phone-audio-lib.php';
@@ -9,6 +9,10 @@ const LINE_AUDIO_MAX_ATTEMPTS = 5;
 
 /** LINE 端暫時拿不到內容（202 準備中、5xx、網路錯誤），稍後重試。 */
 class LineContentNotReady extends RuntimeException {}
+
+function lineAudioObjectKey(string $messageId): string {
+    return 'voice/line/' . $messageId;
+}
 
 function lineAudioMaxMs(): int {
     return max(1000, (int)(getenv('OO_FARM_LINE_AUDIO_MAX_SECONDS') ?: 180) * 1000);
@@ -79,22 +83,28 @@ function processLineAudioJob(PDO $db, array $job): string {
         try {
             $tmp = stream_get_meta_data($file)['uri'];
             [$mime, $extension] = phoneAudioFormat($tmp);
+            // 先存原始語音再轉寫：LINE 的內容會過期，存好之後就算轉寫失敗也還有原檔。
+            $audioKey = storeVoiceAudio(lineAudioObjectKey($job['message_id']), $tmp, $mime);
             $transcript = transcribeAudio($tmp, $mime, $extension);
         } finally {
-            fclose($file); // 不保存原始音檔，只留下逐字稿
+            fclose($file);
         }
         $receivedAt = new DateTimeImmutable($job['received_at'], $taipei);
         $db->beginTransaction();
         $current = $db->prepare('SELECT status FROM line_audio_jobs WHERE message_id = ? FOR UPDATE');
         $current->execute([$job['message_id']]);
-        if ($current->fetchColumn() !== 'processing') { $db->commit(); return 'skipped'; } // 轉寫期間被收回
+        if ($current->fetchColumn() !== 'processing') { // 轉寫期間被收回：草稿不寫，原始語音也刪掉
+            $db->commit();
+            if ($audioKey !== null) objectDelete($audioKey);
+            return 'skipped';
+        }
         savePhoneDraft($db, $job['source_id'], $transcript,
             DateTimeImmutable::createFromFormat('!Y-m-d', $receivedAt->format('Y-m-d'), $taipei),
-            $job['received_at']);
+            $job['received_at'], $audioKey);
         finishLineAudioJob($db, $job, 'done');
         $db->commit();
         return 'done';
-    } catch (LineContentNotReady | TranscriptionUnavailable $e) {
+    } catch (LineContentNotReady | TranscriptionUnavailable | ObjectStorageException $e) {
         if ($db->inTransaction()) $db->rollBack();
         $status = $job['attempts'] >= LINE_AUDIO_MAX_ATTEMPTS ? 'failed' : 'retry';
         finishLineAudioJob($db, $job, $status, $e->getMessage());

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ai-client.php';
+require_once __DIR__ . '/object-storage.php';
 require_once __DIR__ . '/fax-review.php';
 
 final class FaxException extends RuntimeException
@@ -85,6 +86,15 @@ function faxStorageDirectory(): string
     return $directory;
 }
 
+function faxObjectStorageEnabled(): bool
+{
+    try {
+        return objectStorageEnabled();
+    } catch (ObjectStorageException) {
+        throw new FaxException('storage_unavailable', 503);
+    }
+}
+
 function faxRequireIntegration(PDO $db): void
 {
     if ($db->query('SELECT DATABASE()')->fetchColumn() !== 'oo_farm_integration') {
@@ -143,7 +153,8 @@ function faxStoreDocument(PDO $db, string $bytes, string $name, ?string $receive
     $name = trim((string)preg_replace('/[\x00-\x1f\x7f]/u', '', $name));
     $name = $name !== '' ? mb_substr($name, 0, 255, 'UTF-8') : 'fax';
     $faxId = bin2hex(random_bytes(12));
-    $path = faxStorageDirectory() . '/' . $sha256;
+    $useObjectStorage = faxObjectStorageEnabled();
+    $path = $useObjectStorage ? null : faxStorageDirectory() . '/' . $sha256;
 
     $db->beginTransaction();
     try {
@@ -169,7 +180,14 @@ function faxStoreDocument(PDO $db, string $bytes, string $name, ?string $receive
             return ['id' => $existing['fax_id'], 'duplicate' => true];
         }
 
-        if (is_file($path)) {
+        if ($useObjectStorage) {
+            // 以 sha256 為名，內容不變，重送同一份傳真只會覆寫成一樣的檔案。
+            try {
+                objectPut('fax/' . $sha256, $bytes, $mime);
+            } catch (ObjectStorageException) {
+                throw new FaxException('storage_unavailable', 503);
+            }
+        } elseif (is_file($path)) {
             if (is_link($path) || @hash_file('sha256', $path) !== $sha256) {
                 throw new FaxException('storage_unavailable', 503);
             }
@@ -206,6 +224,26 @@ function faxOriginal(array $document): string
     $key = $document['storage_key'];
     if (!preg_match('/^[a-f0-9]{64}$/D', $key) || $key !== $document['sha256']) {
         throw new FaxException('storage_unavailable', 503);
+    }
+    if (faxObjectStorageEnabled()) {
+        try {
+            $object = objectGet('fax/' . $key, FarmAiClient::MAX_FILE_BYTES + 1);
+        } catch (ObjectStorageException) {
+            throw new FaxException('storage_unavailable', 503);
+        }
+        if ($object !== null) {
+            $bytes = $object['bytes'];
+            if (strlen($bytes) !== (int)$document['byte_size'] || hash('sha256', $bytes) !== $key) {
+                throw new FaxException('storage_unavailable', 503);
+            }
+            return $bytes;
+        }
+        // 啟用 MinIO 前存在本機資料夾的舊傳真，退回原本的讀法；沒有本機資料夾就是真的不見了。
+        try {
+            faxStorageDirectory();
+        } catch (FarmAiException) {
+            throw new FaxException('storage_unavailable', 503);
+        }
     }
     $path = faxStorageDirectory() . '/' . $key;
     $resolved = realpath($path);

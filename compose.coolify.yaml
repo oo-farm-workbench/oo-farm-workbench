@@ -1,5 +1,5 @@
 # Coolify 部署用（ampere）：只有網站，資料庫是 Coolify 另外開的 MariaDB resource「oo-farm-db」。
-# 本機開發照舊用 compose.yaml。資料庫主機名稱、密碼、Whisper 網址都在 Coolify 的環境變數設定。
+# 本機開發照舊用 compose.yaml。資料庫主機名稱、密碼、Whisper 網址、MinIO（OO_FARM_S3_*）都在 Coolify 的環境變數設定。
 services:
   web:
     build: .
@@ -14,6 +14,10 @@ services:
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
       OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}
       OO_FARM_STT_MODEL: ${OO_FARM_STT_MODEL:-}
+      OO_FARM_S3_ENDPOINT: ${OO_FARM_S3_ENDPOINT:-}
+      OO_FARM_S3_BUCKET: ${OO_FARM_S3_BUCKET:-}
+      OO_FARM_S3_ACCESS_KEY: ${OO_FARM_S3_ACCESS_KEY:-}
+      OO_FARM_S3_SECRET_KEY: ${OO_FARM_S3_SECRET_KEY:-}
     ports:
       - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
     volumes:
@@ -23,7 +27,7 @@ services:
       - ./docker/coolify-forwarded-proto.php:/coolify/coolify-forwarded-proto.php:ro
     restart: unless-stopped
   # LINE 語音轉寫 worker：webhook 只把語音排入 line_audio_jobs，這個容器負責下載、轉寫、寫成草稿。
-  # 語音辨識服務不在這台主機跑：OO_FARM_WHISPER_URL 指向別台主機的 whisper-server，或雲端 STT（見 README）。
+  # 語音辨識：OO_FARM_WHISPER_URL 指向 whisper-server（ampere 上的 oofarm-whisper），或雲端 STT（見 README）。
   line-audio-worker:
     build: .
     command: ["php", "/tools/process-line-audio.php", "--loop"]
@@ -35,8 +39,13 @@ services:
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
       OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}
       OO_FARM_STT_MODEL: ${OO_FARM_STT_MODEL:-}
+      OO_FARM_S3_ENDPOINT: ${OO_FARM_S3_ENDPOINT:-}
+      OO_FARM_S3_BUCKET: ${OO_FARM_S3_BUCKET:-}
+      OO_FARM_S3_ACCESS_KEY: ${OO_FARM_S3_ACCESS_KEY:-}
+      OO_FARM_S3_SECRET_KEY: ${OO_FARM_S3_SECRET_KEY:-}
       OO_FARM_LINE_AUDIO_MAX_SECONDS: ${OO_FARM_LINE_AUDIO_MAX_SECONDS:-180}
     volumes:
-      - ./f-group-mysql/public:/app:ro
+      - ./f-group-mysql/public:/srv/workbench/public:ro
+      - ./f-group-mysql/lib:/srv/workbench/lib:ro
       - ./f-group-mysql/cli:/tools:ro
     restart: unless-stopped

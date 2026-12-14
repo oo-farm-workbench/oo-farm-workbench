@@ -77,8 +77,8 @@ docker compose --profile db-tools down -v
 客戶在 LINE 一對一傳**語音訊息**時，系統會自動轉成文字，變成工作台的待覆核草稿（標示「LINE 語音」）。流程：
 
 1. `line-webhook.php` 驗簽後，只把語音排入 `line_audio_jobs` 佇列並立即回 200（LINE 重送同一則不會重複排程）。
-2. `line-audio-worker` 容器執行 `php /tools/process-line-audio.php --loop`：用 Channel access token 向 `api-data.line.me/v2/bot/message/{messageId}/content` 下載音檔（上限 8 MB、預設 180 秒，可用 `OO_FARM_LINE_AUDIO_MAX_SECONDS` 調整），送到 `OO_FARM_WHISPER_URL` 轉寫，再用電話錄音同一套規則擷取客戶、商品、數量、交期，寫入 `phone_inbox`。原始音檔不保存。
-3. LINE 尚未準備好、語音服務忙碌等暫時錯誤會自動重試（最多 5 次）；過期、太長、格式不符則標為失敗，工作台待辦上方會提示「LINE 語音無法轉寫」。客戶收回語音時，尚未預留的草稿會一併刪除。
+2. `line-audio-worker` 容器執行 `php /tools/process-line-audio.php --loop`：用 Channel access token 向 `api-data.line.me/v2/bot/message/{messageId}/content` 下載音檔（上限 8 MB、預設 180 秒，可用 `OO_FARM_LINE_AUDIO_MAX_SECONDS` 調整），送到 `OO_FARM_WHISPER_URL` 轉寫，再用電話錄音同一套規則擷取客戶、商品、數量、交期，寫入 `phone_inbox`。有設定 MinIO 時，原始音檔會先存進 `voice/line/{messageId}`（見下方「原始檔案存放（MinIO）」）。
+3. LINE 尚未準備好、語音服務忙碌等暫時錯誤會自動重試（最多 5 次）；過期、太長、格式不符則標為失敗，工作台待辦上方會提示「LINE 語音無法轉寫」。客戶收回語音時，尚未預留的草稿與 MinIO 上的原始語音會一併刪除。
 
 設定：
 
@@ -86,7 +86,23 @@ docker compose --profile db-tools down -v
 - `OO_FARM_WHISPER_URL`：本機 compose 預設 `http://speech:8080/inference`（`--profile voice` 會一起啟動 whisper-server 與 worker）。若改用 OpenAI 相容的雲端轉寫，設成 `https://api.openai.com/v1/audio/transcriptions`，並設定 `OO_FARM_STT_API_KEY` 與 `OO_FARM_STT_MODEL`（例如 `gpt-4o-mini-transcribe`）。
 - 既有資料庫先匯入 `f-group-mysql/line-audio-jobs.sql`。未匯入時，webhook 會略過語音，文字收件不受影響。
 
-離線測試（假 LINE 內容 API、假 Whisper，不需要模型與 LINE 帳號）：`tests/line-audio-local.sh`。
+離線測試（假 LINE 內容 API、假 Whisper，會另外開一個臨時 MinIO，不需要模型與 LINE 帳號）：`tests/line-audio-local.sh`。
+
+## 原始檔案存放（MinIO）
+
+語音與傳真的原始檔存在 S3 相容的物件儲存（Coolify 上是 oo-farm 專案裡的 MinIO，只開在內部網路）。設定這四個環境變數就會啟用，web 與 line-audio-worker 都要設：
+
+- `OO_FARM_S3_ENDPOINT`：例如 `http://minio-xxxx:9000`
+- `OO_FARM_S3_BUCKET`：例如 `oo-farm`
+- `OO_FARM_S3_ACCESS_KEY`、`OO_FARM_S3_SECRET_KEY`：只限這個 bucket 的帳號，不要用 MinIO root
+
+物件名稱：
+
+- `voice/line/{LINE messageId}`：LINE 語音訊息原檔
+- `voice/phone/{source_id}`：`import-phone-audio.php` 匯入的電話錄音
+- `fax/{sha256}`：傳真原檔（PDF／PNG／JPG），讀取時會再核對 sha256
+
+`phone_inbox.audio_key` 記錄草稿對應的錄音，工作台覆核畫面會出現播放器（`voice-audio.php`，只有工作台網址能開）。既有資料庫要先跑 `f-group-mysql/migrations/006-phone-audio-key.sql`。沒有設定 MinIO 時：語音只留逐字稿，傳真照舊存在 `oo-farm-ai-private/fax` 資料夾；啟用 MinIO 前存在資料夾裡的舊傳真也還讀得到。
 
 ## 以 XAMPP 啟動
 

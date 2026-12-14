@@ -385,3 +385,4 @@
   #fax.fax-manual-mode .fax-workspace { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); gap: 16px; }
   #fax.fax-manual-mode .fax-layout { display: block; position: sticky; top: 12px; align-self: start; max-height: calc(100vh - 24px); overflow: auto; }
 }
+#voiceAudio { width: 100%; margin-top: 8px; }

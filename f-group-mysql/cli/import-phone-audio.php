@@ -23,12 +23,17 @@ function importPhoneAudio(string $date): array {
         if ($existing) return ['existing'=>true, 'draft'=>$existing];
 
         try {
+            $audioKey = storeVoiceAudio('voice/phone/' . $sourceId, $tmp, $mime);
+        } catch (ObjectStorageException $e) {
+            throw new DomainException('錄音檔存不進物件儲存，請稍後再試。');
+        }
+        try {
             $transcript = transcribeAudio($tmp, $mime, $extension);
         } catch (TranscriptionUnavailable $e) {
             throw new DomainException($e->getMessage());
         }
         savePhoneDraft($db, $sourceId, $transcript, $callDate,
-            (new DateTimeImmutable('now', $taipei))->format('Y-m-d H:i:s'));
+            (new DateTimeImmutable('now', $taipei))->format('Y-m-d H:i:s'), $audioKey);
         return ['existing'=>false, 'draft'=>phoneDraft($db, $sourceId)];
     } finally {
         fclose($audio);
