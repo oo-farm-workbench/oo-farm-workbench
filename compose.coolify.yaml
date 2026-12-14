@@ -20,6 +20,8 @@ services:
       OO_FARM_S3_SECRET_KEY: ${OO_FARM_S3_SECRET_KEY:-}
       # 傳真 AI 辨識（Gemini）：設定檔在 docker/oo-farm-ai-config.php，金鑰填 Coolify 的 OO_FARM_GEMINI_API_KEY
       OO_FARM_AI_CONFIG: /oo-farm-ai/oo-farm-ai-config.php
+      # 正式站資料庫是 oo_farm_demo，傳真功能要明確開啟（資料表見 f-group-mysql/migrations/001–003、005）
+      OO_FARM_FAX_ENABLED: "1"
       OO_FARM_GEMINI_API_KEY: ${OO_FARM_GEMINI_API_KEY:-}
       OO_FARM_AI_REQUESTS_PER_MINUTE: ${OO_FARM_AI_REQUESTS_PER_MINUTE:-10}
       OO_FARM_AI_REQUESTS_PER_DAY: ${OO_FARM_AI_REQUESTS_PER_DAY:-500}

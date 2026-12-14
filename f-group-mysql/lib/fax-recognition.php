@@ -95,9 +95,16 @@ function faxObjectStorageEnabled(): bool
     }
 }
 
+// 傳真功能預設只在 oo_farm_integration 啟用；正式站（oo_farm_demo）用 OO_FARM_FAX_ENABLED=1 開啟。
+function faxIntegrationEnabled(PDO $db): bool
+{
+    return getenv('OO_FARM_FAX_ENABLED') === '1'
+        || $db->query('SELECT DATABASE()')->fetchColumn() === 'oo_farm_integration';
+}
+
 function faxRequireIntegration(PDO $db): void
 {
-    if ($db->query('SELECT DATABASE()')->fetchColumn() !== 'oo_farm_integration') {
+    if (!faxIntegrationEnabled($db)) {
         throw new FaxException('integration_database_required', 503);
     }
 }

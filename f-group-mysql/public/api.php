@@ -53,7 +53,10 @@ function state(PDO $db): array {
     $faxOrders = [];
     $reservedFaxOrders = [];
     $faxModule = dirname(__DIR__) . '/lib/fax-pending-orders.php';
-    if (is_file($faxModule) && $db->query('SELECT DATABASE()')->fetchColumn() === 'oo_farm_integration') {
+    if (is_file($faxModule)) {
+        require_once dirname(__DIR__) . '/lib/fax-recognition.php';
+    }
+    if (is_file($faxModule) && faxIntegrationEnabled($db)) {
         require_once $faxModule;
         if (faxOrderSchemaReady($db)) {
             foreach (faxOrderQueues($db) as $faxOrder) {
