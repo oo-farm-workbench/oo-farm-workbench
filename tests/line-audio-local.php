@@ -72,6 +72,7 @@ expectAudio($stored !== null && strlen($stored['bytes']) === 314560 && str_start
     '原始語音存進 MinIO（大小、格式正確）');
 expectAudio(objectGet('voice/line/600000000002', 8388608) !== null, '第二則語音也存進 MinIO');
 expectAudio(objectGet('voice/line/expired', 8388608) === null, '下載失敗的語音不會留下物件');
+expectAudio(objectGet('voice/line/not-there', 10) === null, '不存在的物件回 null（不受大小上限影響）');
 expectAudio(job($db, 'expired')['status'] === 'failed', 'LINE 內容已過期（404）標為失敗');
 expectAudio(job($db, 'toolong')['status'] === 'failed' && str_contains(job($db, 'toolong')['last_error'], '180'),
     '超過長度上限不下載，直接標失敗');

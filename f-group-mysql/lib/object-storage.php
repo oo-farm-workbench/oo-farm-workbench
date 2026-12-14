@@ -74,7 +74,14 @@ function objectStorageRequest(string $method, string $objectKey, string $body = 
             return strlen($line);
         },
         CURLOPT_WRITEFUNCTION => function ($curl, string $chunk) use (&$responseBody, &$tooLarge, $maxBytes): int {
-            if ($maxBytes > 0 && strlen($responseBody) + strlen($chunk) > $maxBytes) { $tooLarge = true; return 0; }
+            // 大小上限只管成功的物件內容；錯誤回應（404 的 XML 等）只留前 64 KB。
+            $ok = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE) < 300;
+            $limit = $ok ? $maxBytes : 65536;
+            if ($limit > 0 && strlen($responseBody) + strlen($chunk) > $limit) {
+                if ($ok) { $tooLarge = true; return 0; }
+                $responseBody .= substr($chunk, 0, max(0, $limit - strlen($responseBody)));
+                return strlen($chunk);
+            }
             $responseBody .= $chunk;
             return strlen($chunk);
         },
