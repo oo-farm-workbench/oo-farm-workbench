@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# LINE 語音匯入的離線測試：一次性 MariaDB + PHP 容器，假 LINE 內容 API 與假 Whisper（不下載、不執行模型）。
+# 用法：tests/line-audio-local.sh [PHP 映像，需含 pdo_mysql；預設先 build 本專案 Dockerfile]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$(pwd)
+tag=oo-farm-line-audio-test-$$
+image=${1:-}
+if [ -z "$image" ]; then image=$tag-php; docker build -q -t "$image" . >/dev/null; fi
+cleanup() { docker rm -f "$tag-db" "$tag-app" >/dev/null 2>&1 || true; docker network rm "$tag" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+docker network create "$tag" >/dev/null
+docker run -d --name "$tag-db" --network "$tag" \
+  -e MARIADB_DATABASE=oo_farm_demo -e MARIADB_USER=oo_farm -e MARIADB_PASSWORD=test -e MARIADB_RANDOM_ROOT_PASSWORD=1 \
+  -v "$root/F組_模擬資料集/mysql/OO農產_phpMyAdmin_擴充模擬資料.sql:/docker-entrypoint-initdb.d/01-master.sql:ro" \
+  -v "$root/f-group-mysql/shipments.sql:/docker-entrypoint-initdb.d/02-shipments.sql:ro" \
+  -v "$root/f-group-mysql/receipts.sql:/docker-entrypoint-initdb.d/03-receipts.sql:ro" \
+  -v "$root/datasets/customer-needs-50/01-customers.sql:/docker-entrypoint-initdb.d/04-customers.sql:ro" \
+  -v "$root/datasets/customer-needs-50/02-pending-orders.sql:/docker-entrypoint-initdb.d/05-orders.sql:ro" \
+  -v "$root/f-group-mysql/line-inbox.sql:/docker-entrypoint-initdb.d/06-line-inbox.sql:ro" \
+  -v "$root/f-group-mysql/phone-inbox.sql:/docker-entrypoint-initdb.d/07-phone-inbox.sql:ro" \
+  -v "$root/f-group-mysql/line-audio-jobs.sql:/docker-entrypoint-initdb.d/08-line-audio-jobs.sql:ro" \
+  mariadb:11.4 >/dev/null
+for _ in $(seq 60); do
+  docker exec "$tag-db" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1 && break; sleep 2
+done
+docker run -d --name "$tag-app" --network "$tag" \
+  -e OO_FARM_DB_DSN="mysql:host=$tag-db;dbname=oo_farm_demo;charset=utf8mb4" -e OO_FARM_DB_USER=oo_farm -e OO_FARM_DB_PASSWORD=test \
+  -e OO_FARM_LOCAL_HOST=127.0.0.1:8787 -e OO_FARM_LINE_CHANNEL_SECRET=test-channel-secret \
+  -e OO_FARM_LINE_CHANNEL_ACCESS_TOKEN=test-access-token -e OO_FARM_LINE_DATA_API=http://127.0.0.1:9090 \
+  -e OO_FARM_WHISPER_URL=http://127.0.0.1:9090/inference \
+  -e WEBHOOK_URL=http://127.0.0.1:8080/line-webhook.php -e STUB_LOG=/tmp/line-audio-stub-calls.log \
+  -v "$root/f-group-mysql/public:/app:ro" -v "$root/f-group-mysql/cli:/tools:ro" \
+  -v "$root/datasets:/datasets:ro" -v "$root/tests:/tests:ro" \
+  "$image" sh -c 'php -S 127.0.0.1:9090 /tests/line-audio-stub-router.php >/dev/null 2>&1 & exec php -d display_errors=0 -S 127.0.0.1:8080 -t /app' >/dev/null
+sleep 2
+docker exec "$tag-app" php /tests/line-audio-local.php
+# 重構後的電話錄音 CLI 仍可匯入（共用 phone-audio-lib.php），重跑讀回同一筆草稿
+first=$(docker exec -i "$tag-app" php /tools/import-phone-audio.php 2026-12-07 < datasets/voice-demo/phone-order-test.wav)
+again=$(docker exec -i "$tag-app" php /tools/import-phone-audio.php 2026-12-07 < datasets/voice-demo/phone-order-test.wav)
+echo "$first" | grep -q '"existing":false' && echo "$first" | grep -q '"customer_id":"C21"' && echo "PASS 電話錄音 CLI 匯入" || { echo "FAIL 電話錄音 CLI：$first"; exit 1; }
+echo "$again" | grep -q '"existing":true' && echo "PASS 電話錄音 CLI 重跑讀回原草稿" || { echo "FAIL 重跑：$again"; exit 1; }

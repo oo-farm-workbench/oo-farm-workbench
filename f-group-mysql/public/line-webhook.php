@@ -37,6 +37,8 @@ try {
 }
 
 $messages = [];
+$audioJobs = [];
+$unsentIds = [];
 $taipei = new DateTimeZone('Asia/Taipei');
 foreach ($payload['events'] as $event) {
     if (($event['source']['type'] ?? null) !== 'user') continue;
@@ -52,10 +54,22 @@ foreach ($payload['events'] as $event) {
         $userId = $event['source']['userId'] ?? null;
         $sender = is_string($userId) ? substr(hash('sha256', $userId), 0, 12) : null;
         $unsentAt = null;
+    } elseif ($type === 'message' && ($event['message']['type'] ?? null) === 'audio') {
+        // 語音訊息：只排入佇列，下載與轉寫交給 cli/process-line-audio.php，webhook 才能立刻回 200。
+        $id = $event['message']['id'] ?? null;
+        if (($event['message']['contentProvider']['type'] ?? 'line') !== 'line') continue;
+        if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id)) continue;
+        $duration = $event['message']['duration'] ?? null;
+        $userId = $event['source']['userId'] ?? null;
+        $audioJobs[] = [$id, 'SRC-PHONE-' . substr(hash('sha256', 'line-audio:' . $id), 0, 24),
+            is_string($userId) ? substr(hash('sha256', $userId), 0, 12) : null,
+            is_int($duration) && $duration >= 0 ? $duration : null, $receivedAt];
+        continue;
     } elseif ($type === 'unsend') {
         $id = $event['unsend']['messageId'] ?? null;
         $text = $sender = null;
         $unsentAt = $receivedAt;
+        if (is_string($id)) $unsentIds[] = $id;
     } else {
         continue;
     }
@@ -65,7 +79,7 @@ foreach ($payload['events'] as $event) {
 }
 
 try {
-    if ($messages) {
+    if ($messages || $audioJobs) {
         $db = connectFarmDatabase();
         $insert = $db->prepare("INSERT INTO line_inbox
             (message_id, source_id, sender_code, raw_text, received_at, unsent_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -74,6 +88,28 @@ try {
                 unsent_at = COALESCE(unsent_at, VALUES(unsent_at))");
         $db->beginTransaction();
         foreach ($messages as $message) $insert->execute($message);
+        if ($audioJobs || $unsentIds) {
+            // 尚未匯入 line-audio-jobs.sql 的資料庫只會略過語音，文字收件照常運作。
+            $audioReady = (bool)$db->query("SELECT 1 FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name = 'line_audio_jobs'")->fetchColumn();
+            if ($audioReady) {
+                // message_id 是主鍵：LINE 重送同一事件（isRedelivery）時不會重複排程。
+                $queue = $db->prepare('INSERT IGNORE INTO line_audio_jobs
+                    (message_id, source_id, sender_code, duration_ms, received_at) VALUES (?, ?, ?, ?, ?)');
+                foreach ($audioJobs as $job) $queue->execute($job);
+                $unsend = $db->prepare("UPDATE line_audio_jobs SET status = 'unsent', sender_code = NULL
+                    WHERE message_id = ? AND status <> 'unsent'");
+                // 客戶收回語音：尚未變成訂單的草稿一併刪除。
+                $dropDraft = $db->prepare('DELETE FROM phone_inbox WHERE source_id = ?
+                    AND NOT EXISTS (SELECT 1 FROM orders WHERE orders.source_id = phone_inbox.source_id)');
+                foreach ($unsentIds as $id) {
+                    $unsend->execute([$id]);
+                    if ($unsend->rowCount()) $dropDraft->execute(['SRC-PHONE-' . substr(hash('sha256', 'line-audio:' . $id), 0, 24)]);
+                }
+            } elseif ($audioJobs) {
+                error_log('LINE audio skipped: line_audio_jobs table missing');
+            }
+        }
         $db->commit();
     }
     echo '{"ok":true}';

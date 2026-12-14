@@ -28,6 +28,25 @@ function state(PDO $db): array {
         i.weight_kg AS weight, i.delivery_date AS date, i.review_note
         FROM phone_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
         ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
+    // LINE 語音轉成的草稿也放在 phone_inbox；這裡補上來源與處理中／失敗的語音。
+    $lineAudioJobs = [];
+    if ($db->query("SELECT 1 FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = 'line_audio_jobs'")->fetchColumn()) {
+        $voiceOrigins = [];
+        foreach ($db->query("SELECT source_id, sender_code FROM line_audio_jobs WHERE status = 'done'") as $row) {
+            $voiceOrigins[$row['source_id']] = $row['sender_code'];
+        }
+        foreach ($phoneSources as &$phoneSource) {
+            if (array_key_exists($phoneSource['source_id'], $voiceOrigins)) {
+                $phoneSource['via'] = 'LINE';
+                $phoneSource['sender_code'] = $voiceOrigins[$phoneSource['source_id']];
+            }
+        }
+        unset($phoneSource);
+        $lineAudioJobs = $db->query("SELECT source_id, sender_code, received_at, status, attempts, last_error
+            FROM line_audio_jobs WHERE status IN ('queued','processing','retry','failed')
+            ORDER BY received_at DESC LIMIT 20")->fetchAll();
+    }
     $faxOrders = [];
     $reservedFaxOrders = [];
     $faxModule = dirname(__DIR__) . '/lib/fax-pending-orders.php';
@@ -46,6 +65,7 @@ function state(PDO $db): array {
     return ['products' => $products, 'orders' => $orders, 'shipments' => $shipments, 'receipts' => $receipts,
         'fax_pending_orders' => $faxOrders, 'fax_reserved_orders' => $reservedFaxOrders,
         'customers' => $customers, 'line_sources' => $lineSources, 'phone_sources' => $phoneSources,
+        'line_audio_jobs' => $lineAudioJobs,
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
 }
 

@@ -72,6 +72,22 @@ docker compose --profile db-tools down -v
 2. 在本機以 Node.js 執行 `node scripts/import-phone-audio.cjs "錄音檔完整路徑" YYYY-MM-DD`。程式直接讀取檔案，用本機 Whisper 轉寫，將逐字稿和能辨識的客戶、商品規格、數量、單位、實秤重量及交貨日寫入 `phone_inbox`。同一份錄音及日期重試會讀回原有草稿。資料庫保存文字與欄位，錄音檔留在原本位置。
 3. 在 phpMyAdmin 的 `phone_inbox` 查看匯入結果，或在工作台按「重新讀取」查看待覆核草稿。要預留庫存時，先對照逐字稿核對欄位，再按「確認並預留」。第一版每段錄音建立一筆單品項草稿，提到多個品項時需逐項核對。
 
+## LINE 語音訊息自動轉文字
+
+客戶在 LINE 一對一傳**語音訊息**時，系統會自動轉成文字，變成工作台的待覆核草稿（標示「LINE 語音」）。流程：
+
+1. `line-webhook.php` 驗簽後，只把語音排入 `line_audio_jobs` 佇列並立即回 200（LINE 重送同一則不會重複排程）。
+2. `line-audio-worker` 容器執行 `php /tools/process-line-audio.php --loop`：用 Channel access token 向 `api-data.line.me/v2/bot/message/{messageId}/content` 下載音檔（上限 8 MB、預設 180 秒，可用 `OO_FARM_LINE_AUDIO_MAX_SECONDS` 調整），送到 `OO_FARM_WHISPER_URL` 轉寫，再用電話錄音同一套規則擷取客戶、商品、數量、交期，寫入 `phone_inbox`。原始音檔不保存。
+3. LINE 尚未準備好、語音服務忙碌等暫時錯誤會自動重試（最多 5 次）；過期、太長、格式不符則標為失敗，工作台待辦上方會提示「LINE 語音無法轉寫」。客戶收回語音時，尚未預留的草稿會一併刪除。
+
+設定：
+
+- LINE Developers Console → Messaging API 分頁 → **Channel access token (long-lived)** 按 Issue，設成伺服器環境變數 `OO_FARM_LINE_CHANNEL_ACCESS_TOKEN`。
+- `OO_FARM_WHISPER_URL`：本機 compose 預設 `http://speech:8080/inference`（`--profile voice` 會一起啟動 whisper-server 與 worker）。若改用 OpenAI 相容的雲端轉寫，設成 `https://api.openai.com/v1/audio/transcriptions`，並設定 `OO_FARM_STT_API_KEY` 與 `OO_FARM_STT_MODEL`（例如 `gpt-4o-mini-transcribe`）。
+- 既有資料庫先匯入 `f-group-mysql/line-audio-jobs.sql`。未匯入時，webhook 會略過語音，文字收件不受影響。
+
+離線測試（假 LINE 內容 API、假 Whisper，不需要模型與 LINE 帳號）：`tests/line-audio-local.sh`。
+
 ## 以 XAMPP 啟動
 
 若已有 PHP 與 MySQL／MariaDB，可把 `f-group-mysql/public/` 內所有檔案放到網站目錄。在空白資料庫依序匯入 [Compose 列出的 SQL](compose.yaml)，啟用 PHP 的 PDO MySQL 與 mbstring，並把 `OO_FARM_DB_CONFIG` 設成指向網站目錄外的 PHP 設定檔。設定檔需回傳 `dsn`、`user`、`password` 三個欄位；DSN 請指定示範資料庫和 `utf8mb4`。亦可使用 `OO_FARM_DB_DSN`、`OO_FARM_DB_USER`、`OO_FARM_DB_PASSWORD` 三個環境變數。

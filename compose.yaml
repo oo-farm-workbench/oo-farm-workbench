@@ -16,6 +16,7 @@ services:
       - ./datasets/customer-needs-50/02-pending-orders.sql:/docker-entrypoint-initdb.d/05-orders.sql:ro
       - ./f-group-mysql/line-inbox.sql:/docker-entrypoint-initdb.d/06-line-inbox.sql:ro
       - ./f-group-mysql/phone-inbox.sql:/docker-entrypoint-initdb.d/07-phone-inbox.sql:ro
+      - ./f-group-mysql/line-audio-jobs.sql:/docker-entrypoint-initdb.d/08-line-audio-jobs.sql:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s
@@ -31,8 +32,31 @@ services:
       OO_FARM_LOCAL_HOST: 127.0.0.1:${OO_FARM_PORT:-8787},localhost:${OO_FARM_PORT:-8787}
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
+      OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}
+      OO_FARM_STT_MODEL: ${OO_FARM_STT_MODEL:-}
     ports:
       - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
+    volumes:
+      - ./f-group-mysql/public:/app:ro
+      - ./f-group-mysql/cli:/tools:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  # LINE 語音轉寫 worker：docker compose --profile voice up 時一起啟動。
+  line-audio-worker:
+    build: .
+    profiles: ["voice"]
+    command: ["php", "/tools/process-line-audio.php", "--loop"]
+    environment:
+      OO_FARM_DB_DSN: "mysql:host=db;dbname=oo_farm_demo;charset=utf8mb4"
+      OO_FARM_DB_USER: oo_farm
+      OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
+      OO_FARM_LINE_CHANNEL_ACCESS_TOKEN: ${OO_FARM_LINE_CHANNEL_ACCESS_TOKEN:-}
+      OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-http://speech:8080/inference}
+      OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}
+      OO_FARM_STT_MODEL: ${OO_FARM_STT_MODEL:-}
+      OO_FARM_LINE_AUDIO_MAX_SECONDS: ${OO_FARM_LINE_AUDIO_MAX_SECONDS:-180}
     volumes:
       - ./f-group-mysql/public:/app:ro
       - ./f-group-mysql/cli:/tools:ro

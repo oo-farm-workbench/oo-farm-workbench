@@ -111,6 +111,12 @@ function loadState(state) {
   get("lineStatus").textContent = state.line_ready
     ? "LINE 已連線，待辦會自動更新。"
     : "LINE 尚未連線。工作台會自動更新待辦。";
+  const audioJobs = state.line_audio_jobs ?? [];
+  const audioWaiting = audioJobs.filter(job => job.status !== "failed").length;
+  const audioFailed = audioJobs.filter(job => job.status === "failed");
+  if (audioWaiting) get("lineStatus").textContent += " LINE 語音轉文字中：" + audioWaiting + " 則。";
+  if (audioFailed.length) get("lineStatus").textContent += " LINE 語音無法轉寫：" + audioFailed.length
+    + " 則（" + audioFailed[0].received_at.slice(5, 16) + "：" + (audioFailed[0].last_error ?? "原因不明") + "），請直接聯絡客戶。";
   if (productOptionsChanged) {
     get("sku").replaceChildren(new Option("請選擇商品", ""));
     for (const category of new Set(master.products.map(product => product.category))) {
@@ -254,7 +260,8 @@ function sourceButton(source, reserved = false) {
   button.className = "source";
   button.setAttribute("aria-pressed", String(!selectedFaxOrderId && source === selected));
   const channel = document.createElement("small");
-  channel.textContent = source.live ? (source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE · " + source.received_at.slice(0, 16))
+  channel.textContent = source.live ? (source.via === "LINE" ? "LINE 語音 · " + source.received_at.slice(0, 16)
+    : source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE · " + source.received_at.slice(0, 16))
     : ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真"})[source.channel];
   const original = document.createElement("strong");
   const raw = source.unsent_at ? "客戶已收回這則 LINE 訊息。" : source.raw_text;
@@ -481,7 +488,8 @@ function render() {
   renderQueues();
   const customer = customers.find(item => item.customer_id === selected.customer_id);
   const isAudio = selected.live && selected.channel === "PHONE";
-  const origin = isAudio ? "電話錄音 · " + selected.call_date
+  const origin = isAudio && selected.via === "LINE" ? "LINE 語音 · " + selected.received_at.slice(0, 16)
+    : isAudio ? "電話錄音 · " + selected.call_date
     : selected.live ? "LINE · " + selected.received_at.slice(0, 16) : selected.source_id;
   const sender = selected.sender_code ? " · 聯絡代碼 " + selected.sender_code : "";
   get("metadata").textContent = (customer?.display_name ?? "請選擇客戶") + " · " + origin + sender;

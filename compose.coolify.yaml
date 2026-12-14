@@ -12,10 +12,30 @@ services:
       OO_FARM_LOCAL_HOST: ${OO_FARM_LOCAL_HOST:-127.0.0.1:8787,localhost:8787}
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
+      OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}
+      OO_FARM_STT_MODEL: ${OO_FARM_STT_MODEL:-}
     ports:
       - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
     volumes:
       - ./f-group-mysql/public:/app:ro
       - ./f-group-mysql/cli:/tools:ro
       - ./docker/coolify-forwarded-proto.php:/coolify/coolify-forwarded-proto.php:ro
+    restart: unless-stopped
+  # LINE 語音轉寫 worker：webhook 只把語音排入 line_audio_jobs，這個容器負責下載、轉寫、寫成草稿。
+  # 語音辨識服務不在這台主機跑：OO_FARM_WHISPER_URL 指向別台主機的 whisper-server，或雲端 STT（見 README）。
+  line-audio-worker:
+    build: .
+    command: ["php", "/tools/process-line-audio.php", "--loop"]
+    environment:
+      OO_FARM_DB_DSN: "mysql:host=${OO_FARM_DB_HOST:?Set OO_FARM_DB_HOST};dbname=oo_farm_demo;charset=utf8mb4"
+      OO_FARM_DB_USER: oo_farm
+      OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
+      OO_FARM_LINE_CHANNEL_ACCESS_TOKEN: ${OO_FARM_LINE_CHANNEL_ACCESS_TOKEN:-}
+      OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
+      OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}
+      OO_FARM_STT_MODEL: ${OO_FARM_STT_MODEL:-}
+      OO_FARM_LINE_AUDIO_MAX_SECONDS: ${OO_FARM_LINE_AUDIO_MAX_SECONDS:-180}
+    volumes:
+      - ./f-group-mysql/public:/app:ro
+      - ./f-group-mysql/cli:/tools:ro
     restart: unless-stopped
