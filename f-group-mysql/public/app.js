@@ -117,6 +117,12 @@ function loadState(state) {
   if (audioWaiting) get("lineStatus").textContent += " LINE 語音轉文字中：" + audioWaiting + " 則。";
   if (audioFailed.length) get("lineStatus").textContent += " LINE 語音無法轉寫：" + audioFailed.length
     + " 則（" + audioFailed[0].received_at.slice(5, 16) + "：" + (audioFailed[0].last_error ?? "原因不明") + "），請直接聯絡客戶。";
+  const fileJobs = state.line_file_jobs ?? [];
+  const fileWaiting = fileJobs.filter(job => job.status !== "failed").length;
+  const fileFailed = fileJobs.filter(job => job.status === "failed");
+  if (fileWaiting) get("lineStatus").textContent += " LINE 傳真檔保存中：" + fileWaiting + " 份。";
+  if (fileFailed.length) get("lineStatus").textContent += " LINE 傳真檔無法保存：" + fileFailed.length
+    + " 份（" + fileFailed[0].received_at.slice(5, 16) + "：" + (fileFailed[0].last_error ?? "原因不明") + "）。";
   if (productOptionsChanged) {
     get("sku").replaceChildren(new Option("請選擇商品", ""));
     for (const category of new Set(master.products.map(product => product.category))) {

@@ -10,7 +10,11 @@ if (preg_match('#^/v2/bot/message/([A-Za-z0-9_-]+)/content$#', $path, $m)) {
     file_put_contents($calls, "content $m[1]\n", FILE_APPEND);
     if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test-access-token') { http_response_code(401); exit; }
     if ($m[1] === 'expired') { http_response_code(404); echo '{"message":"Not found"}'; exit; }
-    if ($m[1] === 'preparing') { http_response_code(202); exit; }
+    if (str_starts_with($m[1], 'preparing')) { http_response_code(202); exit; }
+    // LINE 圖片／檔案（傳真原件）：img* 回 PNG、pdf* 回 PDF、bad* 回不支援的格式
+    if (str_starts_with($m[1], 'img')) { header('Content-Type: image/png'); readfile('/tests/fixtures/fax/missing-unit.png'); exit; }
+    if (str_starts_with($m[1], 'pdf')) { header('Content-Type: application/pdf'); readfile('/tests/fixtures/fax/fax-heri.pdf'); exit; }
+    if (str_starts_with($m[1], 'bad')) { header('Content-Type: application/zip'); echo "PK\x03\x04 not a fax"; exit; }
     header('Content-Type: audio/x-m4a');
     readfile('/datasets/voice-demo/phone-order-test.wav');
     exit;

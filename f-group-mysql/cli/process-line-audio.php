@@ -1,9 +1,11 @@
 <?php
 declare(strict_types=1);
 // LINE 語音轉寫 worker：從 line_audio_jobs 取出待處理語音 → 向 LINE 下載音檔 → 存進 MinIO → 轉寫 → 寫入 phone_inbox 草稿。
+// 同一個 worker 也處理 line_file_jobs：LINE 傳來的圖片／PDF 存成傳真文件（見 line-file-lib.php）。
 // 用法：php /tools/process-line-audio.php          處理目前所有到期的工作後結束（適合排程）
 //       php /tools/process-line-audio.php --loop   常駐，每 OO_FARM_LINE_AUDIO_POLL_SECONDS 秒檢查一次
 require_once __DIR__ . '/phone-audio-lib.php';
+require_once __DIR__ . '/line-file-lib.php';
 
 const LINE_AUDIO_MAX_ATTEMPTS = 5;
 
@@ -18,8 +20,8 @@ function lineAudioMaxMs(): int {
     return max(1000, (int)(getenv('OO_FARM_LINE_AUDIO_MAX_SECONDS') ?: 180) * 1000);
 }
 
-/** 下載 LINE 使用者傳來的音檔到暫存檔，回傳檔案 handle。 */
-function downloadLineContent(string $messageId) {
+/** 下載 LINE 使用者傳來的內容（語音、圖片、檔案）到暫存檔，回傳檔案 handle。$label 只用在錯誤訊息。 */
+function downloadLineContent(string $messageId, string $label = '語音') {
     $token = getenv('OO_FARM_LINE_CHANNEL_ACCESS_TOKEN');
     if (!$token) throw new LineContentNotReady('尚未設定 OO_FARM_LINE_CHANNEL_ACCESS_TOKEN。');
     $base = rtrim(getenv('OO_FARM_LINE_DATA_API') ?: 'https://api-data.line.me', '/');
@@ -38,14 +40,14 @@ function downloadLineContent(string $messageId) {
     ]);
     $ok = curl_exec($curl);
     $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-    if ($size > PHONE_AUDIO_MAX_BYTES) { fclose($file); throw new DomainException('語音檔超過 8 MB，未轉寫。'); }
+    if ($size > PHONE_AUDIO_MAX_BYTES) { fclose($file); throw new DomainException($label . '檔超過 8 MB' . ($label === '語音' ? '，未轉寫。' : '，未保存。')); }
     if ($ok === false || $status === 202 || $status === 429 || $status >= 500) {
         fclose($file);
         throw new LineContentNotReady('LINE 內容暫時無法下載（HTTP ' . $status . '）。');
     }
     if ($status === 401 || $status === 403) { fclose($file); throw new LineContentNotReady('LINE access token 無效（HTTP ' . $status . '）。'); }
-    if ($status !== 200) { fclose($file); throw new DomainException('LINE 找不到這則語音（可能已過期或被收回，HTTP ' . $status . '）。'); }
-    if ($size === 0) { fclose($file); throw new DomainException('LINE 回傳的語音檔是空的。'); }
+    if ($status !== 200) { fclose($file); throw new DomainException('LINE 找不到這則' . $label . '（可能已過期或被收回，HTTP ' . $status . '）。'); }
+    if ($size === 0) { fclose($file); throw new DomainException('LINE 回傳的' . $label . '檔是空的。'); }
     fflush($file);
     return $file;
 }
@@ -136,7 +138,9 @@ $loop = in_array('--loop', $argv, true);
 $pause = max(2, (int)(getenv('OO_FARM_LINE_AUDIO_POLL_SECONDS') ?: 10));
 do {
     try {
-        runLineAudioQueue(connectFarmDatabase());
+        $db = connectFarmDatabase();
+        runLineAudioQueue($db);
+        runLineFileQueue($db);
     } catch (Throwable $e) {
         fwrite(STDERR, 'LINE 語音佇列暫時無法處理（' . get_class($e) . '）。' . PHP_EOL);
         if (!$loop) exit(1);

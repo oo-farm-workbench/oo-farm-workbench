@@ -20,6 +20,11 @@ docker run -d --name "$tag-db" --network "$tag" \
   -v "$root/f-group-mysql/line-inbox.sql:/docker-entrypoint-initdb.d/06-line-inbox.sql:ro" \
   -v "$root/f-group-mysql/phone-inbox.sql:/docker-entrypoint-initdb.d/07-phone-inbox.sql:ro" \
   -v "$root/f-group-mysql/line-audio-jobs.sql:/docker-entrypoint-initdb.d/08-line-audio-jobs.sql:ro" \
+  -v "$root/f-group-mysql/migrations/001-fax-recognition.sql:/docker-entrypoint-initdb.d/09-fax-001.sql:ro" \
+  -v "$root/f-group-mysql/migrations/002-fax-review.sql:/docker-entrypoint-initdb.d/10-fax-002.sql:ro" \
+  -v "$root/f-group-mysql/migrations/003-fax-pending-orders.sql:/docker-entrypoint-initdb.d/11-fax-003.sql:ro" \
+  -v "$root/f-group-mysql/migrations/005-fax-manual-review.sql:/docker-entrypoint-initdb.d/12-fax-005.sql:ro" \
+  -v "$root/f-group-mysql/line-file-jobs.sql:/docker-entrypoint-initdb.d/13-line-file-jobs.sql:ro" \
   mariadb:11.4 >/dev/null
 docker run -d --name "$tag-s3" --network "$tag" -e MINIO_ROOT_USER=testadmin -e MINIO_ROOT_PASSWORD=testpassword \
   pgsty/silo:RELEASE.2026-10-15T00-00-00Z server /data >/dev/null
@@ -32,7 +37,7 @@ docker run -d --name "$tag-app" --network "$tag" \
   -e OO_FARM_S3_ENDPOINT="http://$tag-s3:9000" -e OO_FARM_S3_BUCKET=oo-farm \
   -e OO_FARM_S3_ACCESS_KEY=testadmin -e OO_FARM_S3_SECRET_KEY=testpassword \
   -e OO_FARM_DB_DSN="mysql:host=$tag-db;dbname=oo_farm_demo;charset=utf8mb4" -e OO_FARM_DB_USER=oo_farm -e OO_FARM_DB_PASSWORD=test \
-  -e OO_FARM_LOCAL_HOST=127.0.0.1:8787 -e OO_FARM_LINE_CHANNEL_SECRET=test-channel-secret \
+  -e OO_FARM_LOCAL_HOST=127.0.0.1:8787 -e OO_FARM_LINE_CHANNEL_SECRET=test-channel-secret -e OO_FARM_FAX_ENABLED=1 \
   -e OO_FARM_LINE_CHANNEL_ACCESS_TOKEN=test-access-token -e OO_FARM_LINE_DATA_API=http://127.0.0.1:9090 \
   -e OO_FARM_WHISPER_URL=http://127.0.0.1:9090/inference \
   -e WEBHOOK_URL=http://127.0.0.1:8080/line-webhook.php -e STUB_LOG=/tmp/line-audio-stub-calls.log \
@@ -41,6 +46,7 @@ docker run -d --name "$tag-app" --network "$tag" \
   "$image" sh -c 'php -S 127.0.0.1:9090 /tests/line-audio-stub-router.php >/dev/null 2>&1 & exec php -d display_errors=0 -S 127.0.0.1:8080 -t /srv/workbench/public' >/dev/null
 sleep 2
 docker exec "$tag-app" php /tests/line-audio-local.php
+docker exec "$tag-app" php /tests/line-file-local.php
 # 重構後的電話錄音 CLI 仍可匯入（共用 phone-audio-lib.php），重跑讀回同一筆草稿
 first=$(docker exec -i "$tag-app" php /tools/import-phone-audio.php 2026-12-07 < datasets/voice-demo/phone-order-test.wav)
 again=$(docker exec -i "$tag-app" php /tools/import-phone-audio.php 2026-12-07 < datasets/voice-demo/phone-order-test.wav)

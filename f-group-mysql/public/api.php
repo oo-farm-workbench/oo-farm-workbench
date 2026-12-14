@@ -50,6 +50,15 @@ function state(PDO $db): array {
             FROM line_audio_jobs WHERE status IN ('queued','processing','retry','failed')
             ORDER BY received_at DESC LIMIT 20")->fetchAll();
     }
+    // LINE 傳來的圖片／PDF：處理中與失敗的列出來（保存好的直接出現在「已保存的傳真」清單）。
+    $lineFileJobs = [];
+    if ($db->query("SELECT 1 FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = 'line_file_jobs'")->fetchColumn()) {
+        $lineFileJobs = $db->query("SELECT message_id, kind, file_name, received_at, status, last_error
+            FROM line_file_jobs WHERE status IN ('queued','processing','retry')
+               OR (status = 'failed' AND updated_at >= NOW() - INTERVAL 3 DAY)
+            ORDER BY received_at DESC LIMIT 20")->fetchAll();
+    }
     $faxOrders = [];
     $reservedFaxOrders = [];
     $faxModule = dirname(__DIR__) . '/lib/fax-pending-orders.php';
@@ -72,6 +81,7 @@ function state(PDO $db): array {
         'fax_pending_orders' => $faxOrders, 'fax_reserved_orders' => $reservedFaxOrders,
         'customers' => $customers, 'line_sources' => $lineSources, 'phone_sources' => $phoneSources,
         'line_audio_jobs' => $lineAudioJobs,
+        'line_file_jobs' => $lineFileJobs,
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
 }
 

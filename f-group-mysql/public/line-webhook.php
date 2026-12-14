@@ -38,6 +38,7 @@ try {
 
 $messages = [];
 $audioJobs = [];
+$fileJobs = [];
 $unsentIds = [];
 $taipei = new DateTimeZone('Asia/Taipei');
 foreach ($payload['events'] as $event) {
@@ -65,6 +66,25 @@ foreach ($payload['events'] as $event) {
             is_string($userId) ? substr(hash('sha256', $userId), 0, 12) : null,
             is_int($duration) && $duration >= 0 ? $duration : null, $receivedAt];
         continue;
+    } elseif ($type === 'message' && in_array($event['message']['type'] ?? null, ['image', 'file'], true)) {
+        // 圖片／檔案（傳真原件）：只排入佇列，下載與保存交給 worker（cli/line-file-lib.php）。
+        // 只收 PDF、JPG、PNG，8 MB 以內；其他檔案略過。實際格式由 worker 下載後再檢查一次。
+        $id = $event['message']['id'] ?? null;
+        $kind = $event['message']['type'];
+        if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id)) continue;
+        $fileName = null;
+        if ($kind === 'image') {
+            if (($event['message']['contentProvider']['type'] ?? 'line') !== 'line') continue;
+        } else {
+            $fileName = $event['message']['fileName'] ?? null;
+            $fileSize = $event['message']['fileSize'] ?? null;
+            if (!is_string($fileName) || !preg_match('/\.(pdf|jpe?g|png)$/iD', $fileName)) continue;
+            if (is_int($fileSize) && $fileSize > 8388608) continue;
+            $fileName = mb_substr($fileName, 0, 255, 'UTF-8');
+        }
+        $userId = $event['source']['userId'] ?? null;
+        $fileJobs[] = [$id, $kind, $fileName, is_string($userId) ? substr(hash('sha256', $userId), 0, 12) : null, $receivedAt];
+        continue;
     } elseif ($type === 'unsend') {
         $id = $event['unsend']['messageId'] ?? null;
         $text = $sender = null;
@@ -79,7 +99,7 @@ foreach ($payload['events'] as $event) {
 }
 
 try {
-    if ($messages || $audioJobs) {
+    if ($messages || $audioJobs || $fileJobs) {
         $db = connectFarmDatabase();
         $insert = $db->prepare("INSERT INTO line_inbox
             (message_id, source_id, sender_code, raw_text, received_at, unsent_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -108,6 +128,22 @@ try {
                 }
             } elseif ($audioJobs) {
                 error_log('LINE audio skipped: line_audio_jobs table missing');
+            }
+        }
+        if ($fileJobs || $unsentIds) {
+            // 尚未匯入 line-file-jobs.sql 的資料庫只會略過圖片／檔案。
+            $fileReady = (bool)$db->query("SELECT 1 FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name = 'line_file_jobs'")->fetchColumn();
+            if ($fileReady) {
+                $queue = $db->prepare('INSERT IGNORE INTO line_file_jobs
+                    (message_id, kind, file_name, sender_code, received_at) VALUES (?, ?, ?, ?, ?)');
+                foreach ($fileJobs as $job) $queue->execute($job);
+                // 客戶收回：還沒保存的就不再下載；已經保存成傳真文件的保留（可能已經在辨識或成為訂單）。
+                $unsend = $db->prepare("UPDATE line_file_jobs SET status = 'unsent', sender_code = NULL
+                    WHERE message_id = ? AND status IN ('queued','retry','processing')");
+                foreach ($unsentIds as $id) $unsend->execute([$id]);
+            } elseif ($fileJobs) {
+                error_log('LINE file skipped: line_file_jobs table missing');
             }
         }
         $db->commit();
