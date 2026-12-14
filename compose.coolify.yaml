@@ -3,7 +3,7 @@
 services:
   web:
     build: .
-    command: ["php", "-d", "display_errors=0", "-d", "auto_prepend_file=/coolify/coolify-forwarded-proto.php", "-S", "0.0.0.0:8080", "-t", "/app"]
+    command: ["php", "-d", "display_errors=0", "-d", "auto_prepend_file=/coolify/coolify-forwarded-proto.php", "-S", "0.0.0.0:8080", "-t", "/srv/workbench/public"]
     environment:
       OO_FARM_DB_DSN: "mysql:host=${OO_FARM_DB_HOST:?Set OO_FARM_DB_HOST};dbname=oo_farm_demo;charset=utf8mb4"
       OO_FARM_DB_USER: oo_farm
@@ -17,7 +17,8 @@ services:
     ports:
       - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
     volumes:
-      - ./f-group-mysql/public:/app:ro
+      - ./f-group-mysql/public:/srv/workbench/public:ro
+      - ./f-group-mysql/lib:/srv/workbench/lib:ro
       - ./f-group-mysql/cli:/tools:ro
       - ./docker/coolify-forwarded-proto.php:/coolify/coolify-forwarded-proto.php:ro
     restart: unless-stopped
