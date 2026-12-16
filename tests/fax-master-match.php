@@ -53,6 +53,31 @@ expectMatch(faxMatchCustomer((object)['customer_name'=>'未知餐室','issues'=>
 $prefix=faxMatchCustomer((object)['customer_name'=>'小滿','issues'=>[]],$customers);
 expectMatch($prefix['customer']===null && count($prefix['candidates'])===2, 'customer prefix only suggests candidates');
 expectMatch(faxMatchCustomer((object)['customer_name'=>'測試麵攤','issues'=>[]],$customers)['status']==='ambiguous_customer','shared alias requires review');
+// 模糊候選：只排序給人工挑，不自動配對（傳真測試單的實際名稱）。
+$seedCustomers = [
+    ['customer_id' => 'C01', 'display_name' => '禾日便當（虛構）', 'aliases' => ['禾日便當']],
+    ['customer_id' => 'C04', 'display_name' => '木棉食堂（虛構）', 'aliases' => ['木棉食堂']],
+    ['customer_id' => 'C08', 'display_name' => '小丘餐廳（虛構）', 'aliases' => ['小丘餐廳']],
+    ['customer_id' => 'C17', 'display_name' => '稻香食堂（虛構）', 'aliases' => ['稻香食堂']],
+    ['customer_id' => 'C30', 'display_name' => '白露食堂（虛構）', 'aliases' => ['白露食堂']],
+];
+$fuzzy = faxMatchCustomer((object)['customer_name'=>'稻香便當','issues'=>[]], $seedCustomers);
+expectMatch($fuzzy['status']==='unknown_customer' && $fuzzy['customer']===null
+    && array_column($fuzzy['candidates'],'customer_id')===['C17'], 'shared 2-char prefix suggests 稻香食堂 without auto-match');
+$fuzzy = faxMatchCustomer((object)['customer_name'=>'禾日小館','issues'=>[]], $seedCustomers);
+expectMatch($fuzzy['customer']===null && ($fuzzy['candidates'][0]['customer_id'] ?? '')==='C01', '禾日小館 suggests 禾日便當');
+$fuzzy = faxMatchCustomer((object)['customer_name'=>'小丘餐桌','issues'=>[]], $seedCustomers);
+expectMatch($fuzzy['customer']===null && array_column($fuzzy['candidates'],'customer_id')===['C08'], 'longer shared prefix ranks 小丘餐廳');
+expectMatch(faxMatchCustomer((object)['customer_name'=>'木棉食堂','issues'=>[]], $seedCustomers)['customer']['customer_id']==='C04', 'fictitious suffix alias still matches exactly');
+expectMatch(faxMatchCustomer((object)['customer_name'=>'晨光早餐','issues'=>[]], $seedCustomers)['candidates']===[], 'unrelated name gets no candidates');
+expectMatch(faxNameSimilarity('白露食堂', '稻香食堂') < FAX_NAME_SUGGESTION_MIN_SCORE, 'shared suffix alone is not a candidate');
+$ranked = faxNameCandidates('稻香便當', [['name'=>'稻米'], ['name'=>'稻香便當餐盒'], ['name'=>'稻香食堂']], 'name');
+expectMatch(array_column($ranked['suggestions'], 'name') === ['稻香便當餐盒', '稻香食堂'], 'suggestions sorted by similarity');
+putenv('OO_FARM_MASTER_DATA=' . __FILE__);
+expectMatch(faxMasterDataPath() === __FILE__, 'alias file path from OO_FARM_MASTER_DATA');
+putenv('OO_FARM_MASTER_DATA=/nonexistent/01_master_data.json');
+expectMatch(str_ends_with((string)faxMasterDataPath(), '01_master_data.json') && is_file((string)faxMasterDataPath()), 'falls back to bundled alias file');
+putenv('OO_FARM_MASTER_DATA');
 expectMatch(faxMatchCustomer((object)['customer_name'=>'明日小館','issues'=>[]],$customers)['customer']['customer_id']==='C04','unique customer alias');
 expectMatch(faxMatchProduct(item('未知商品','1 kg/袋','袋',2),[],1,$products)['status']==='unknown_product','unknown item');
 expectMatch(faxMatchProduct(item('小白菜','1 kg/袋','箱',2),[],1,$products)['status']==='unit_conflict','incompatible order unit');

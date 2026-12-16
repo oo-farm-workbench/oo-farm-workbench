@@ -54,6 +54,32 @@ function extractVoiceDate(string $text, string $number, DateTimeImmutable $callD
     return count($dates) === 1 ? $dates[0] : null;
 }
 
+require_once dirname(__DIR__) . '/lib/fax-master-match.php';
+
+/**
+ * 逐字稿沒有完整店名時，用傳真同一套模糊相似度（共同前綴／bigram）找客戶候選，只寫進核對提示，不自動選客戶。
+ * 逐字稿是整段話，所以拿和店名等長的片段逐一比對，取最高分；門檻 0.7（至少前兩字相同或高度重疊）。
+ */
+function voiceCustomerCandidates(string $text, array $customers, int $limit = 3): array {
+    $chars = mb_str_split(faxMatchText($text), 1, 'UTF-8');
+    $found = [];
+    foreach ($customers as $order => $customer) {
+        $name = faxMatchText(preg_replace('/[（(]虛構[）)]$/u', '', $customer['display_name']));
+        $length = mb_strlen($name, 'UTF-8');
+        if ($length < 3) continue;
+        $best = 0.0;
+        for ($start = 0; $start + $length <= count($chars); $start++) {
+            $best = max($best, faxNameSimilarity(implode('', array_slice($chars, $start, $length)), $name));
+        }
+        if ($best >= 0.7) {
+            $found[] = ['score' => $best, 'order' => $order, 'customer_id' => $customer['customer_id'],
+                'name' => preg_replace('/[（(]虛構[）)]$/u', '', $customer['display_name'])];
+        }
+    }
+    usort($found, fn($a, $b) => [$b['score'], $a['order']] <=> [$a['score'], $b['order']]);
+    return array_slice($found, 0, $limit);
+}
+
 function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, array $customers, array $products): array {
     $text = strtr(mb_convert_kana($transcript, 'as'), [
         '两'=>'兩','号'=>'號','后'=>'後','点'=>'點','装'=>'裝','单'=>'單','丽'=>'麗','萝'=>'蘿','卜'=>'蔔',
@@ -71,6 +97,7 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
             || ($name && str_contains($text, $name))) $customerIds[] = $id;
     }
     $customer = count($customerIds) === 1 ? $customerIds[0] : null;
+    $customerCandidates = $customerIds ? [] : voiceCustomerCandidates($text, $customers);
 
     $number = '(?:\d+(?:\.\d+)?|[零〇一二兩三四五六七八九十百千]+(?:點[零〇一二兩三四五六七八九]+)?)';
     $kg = '(?:kg|公斤)';
@@ -114,7 +141,8 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
     }
     $date = extractVoiceDate($text, $number, $callDate);
     $notes = [];
-    if (!$customer) $notes[] = '確認客戶代碼或店名';
+    if (!$customer) $notes[] = '確認客戶代碼或店名' . ($customerCandidates
+        ? '（可能是：' . implode('、', array_map(fn($row) => $row['customer_id'] . ' ' . $row['name'], $customerCandidates)) . '）' : '');
     if (count($names) > 1) $notes[] = '聽到多個品項，請逐項核對';
     elseif (!$product) $notes[] = '確認商品與包裝規格';
     if (!$quantity || ($product && $unit !== $product['source_unit'])) $notes[] = '確認訂購數量與單位';
@@ -122,7 +150,7 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
     if (!$date) $notes[] = '確認交貨日期';
     return [
         'customer_id'=>$customer, 'sku_id'=>$product['sku_id'] ?? null, 'quantity'=>$quantity, 'source_unit'=>$unit,
-        'weight_kg'=>$weight, 'delivery_date'=>$date,
+        'weight_kg'=>$weight, 'delivery_date'=>$date, 'customer_candidates'=>array_column($customerCandidates, 'customer_id'),
         'review_note'=>$notes ? '待人工核對：' . implode('、', $notes) . '。' : '已擷取主要欄位，請對照逐字稿確認。',
     ];
 }

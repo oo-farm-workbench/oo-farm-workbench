@@ -15,10 +15,10 @@ function faxReviewDateBounds(string $receivedAt): array
     ];
 }
 
-function faxReviewText(mixed $value, int $limit): string
+function faxReviewText(mixed $value, int $limit, string $field = ''): string
 {
     if (!is_string($value) || mb_strlen($value, 'UTF-8') > $limit) {
-        throw new FaxException('invalid_review', 422);
+        throw new FaxException('invalid_review', 422, ($field === '' ? 'text' : $field) . ':' . $limit);
     }
     return trim($value);
 }
@@ -43,12 +43,12 @@ function faxReviewValidate(?stdClass $extracted, array $sourceIssues, array $cat
     $add = static function (string $field, ?int $line, string $code) use (&$issues): void {
         $issues[] = ['field' => $field, 'line_number' => $line, 'code' => $code];
     };
-    $customerId = faxReviewText($draft->customer_id ?? '', 24);
+    $customerId = faxReviewText($draft->customer_id ?? '', 24, 'customer_id');
     if (!isset($customerById[$customerId])) {
         $add('customer_name', null, $customerId === '' ? 'missing_customer' : 'unknown_customer');
     }
-    $orderDate = faxReviewText($draft->order_date ?? '', 10);
-    $deliveryDate = faxReviewText($draft->delivery_date ?? '', 10);
+    $orderDate = faxReviewText($draft->order_date ?? '', 10, 'order_date');
+    $deliveryDate = faxReviewText($draft->delivery_date ?? '', 10, 'delivery_date');
     foreach (['order_date' => $orderDate, 'delivery_date' => $deliveryDate] as $field => $date) {
         if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $parts)
             || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1])) {
@@ -57,9 +57,9 @@ function faxReviewValidate(?stdClass $extracted, array $sourceIssues, array $cat
             $add($field, null, 'delivery_out_of_range');
         }
     }
-    $notes = faxReviewText($draft->notes ?? '', 3000);
-    $operator = faxReviewText($draft->operator ?? '', 80);
-    $reason = faxReviewText($draft->reason ?? '', 1000);
+    $notes = faxReviewText($draft->notes ?? '', 3000, 'notes');
+    $operator = faxReviewText($draft->operator ?? '', 80, 'operator');
+    $reason = faxReviewText($draft->reason ?? '', 1000, 'reason');
     if ($operator === '') {
         $add('operator', null, 'required_operator');
     }
@@ -70,19 +70,19 @@ function faxReviewValidate(?stdClass $extracted, array $sourceIssues, array $cat
     $proposed = $draft->lines ?? null;
     if (!is_array($proposed) || !array_is_list($proposed) || ($manual ? (count($proposed) < 1 || count($proposed) > 100)
             : count($proposed) !== max(1, count($extracted->items)))) {
-        throw new FaxException('invalid_review', 422);
+        throw new FaxException('invalid_review', 422, 'line_count:' . ($manual ? '1-100' : max(1, count($extracted->items))));
     }
     $lines = [];
     foreach ($proposed as $index => $entry) {
-        if (!$entry instanceof stdClass) {
-            throw new FaxException('invalid_review', 422);
-        }
         $line = $index + 1;
-        $sku = faxReviewText($entry->sku_id ?? '', 24);
-        $spec = faxReviewText($entry->package_spec ?? '', 180);
-        $unit = faxReviewText($entry->unit ?? '', 32);
-        $quantity = faxReviewText($entry->quantity ?? '', 32);
-        $actual = faxReviewText($entry->actual_weight_kg ?? '', 32);
+        if (!$entry instanceof stdClass) {
+            throw new FaxException('invalid_review', 422, 'line_format:' . $line);
+        }
+        $sku = faxReviewText($entry->sku_id ?? '', 24, "lines.$line.sku_id");
+        $spec = faxReviewText($entry->package_spec ?? '', 180, "lines.$line.package_spec");
+        $unit = faxReviewText($entry->unit ?? '', 32, "lines.$line.unit");
+        $quantity = faxReviewText($entry->quantity ?? '', 32, "lines.$line.quantity");
+        $actual = faxReviewText($entry->actual_weight_kg ?? '', 32, "lines.$line.actual_weight_kg");
         $confirmed = ($entry->quantity_confirmed ?? null) === true;
         $confirmedActual = ($entry->actual_weight_confirmed ?? null) === true;
         $qtyValue = faxReviewNumber($quantity);
@@ -145,12 +145,12 @@ function faxReviewValidate(?stdClass $extracted, array $sourceIssues, array $cat
 
     $provided = $draft->resolutions ?? new stdClass();
     if (!$provided instanceof stdClass) {
-        throw new FaxException('invalid_review', 422);
+        throw new FaxException('invalid_review', 422, 'resolutions');
     }
     $resolutions = [];
     foreach ($sourceIssues as $issue) {
         $key = $issue['id'];
-        $resolution = faxReviewText($provided->{$key} ?? '', 500);
+        $resolution = faxReviewText($provided->{$key} ?? '', 500, 'resolution');
         $resolutions[$key] = $resolution;
         if ($resolution === '') {
             $add($issue['field'], $issue['line_number'], 'unresolved_source_issue');

@@ -33,6 +33,8 @@ services:
       - ./f-group-mysql/cli:/tools:ro
       - ./docker/coolify-forwarded-proto.php:/coolify/coolify-forwarded-proto.php:ro
       - ./docker/oo-farm-ai-config.php:/oo-farm-ai/oo-farm-ai-config.php:ro
+      # 傳真客戶／商品別名（faxMasterDataPath 會找 /srv/workbench/data/01_master_data.json）
+      - "./F組_模擬資料集/01_master_data.json:/srv/workbench/data/01_master_data.json:ro"
       # 本機額度計數檔（rate-limit.json），重新部署要保留，所以用 named volume
       - oo-farm-ai-private:/oo-farm-ai/oo-farm-ai-private
     restart: unless-stopped

@@ -39,6 +39,10 @@
     feature_disabled: "此功能預計在後續階段開放。",
     database_unavailable: "傳真資料庫暫時無法使用。",
     local_required: "請從本機的工作台操作。",
+    invalid_review: "核對資料格式不正確，請重新載入後再試。",
+    order_link_conflict: "這份傳真已連到其他訂單或來源編號不一致，請重新讀取。",
+    invalid_attempt: "辨識版本編號無效，請重新讀取。",
+    not_found: "找不到這份傳真，請重新讀取。",
   };
   const fields = {
     customer_name: "客戶名稱", order_date: "訂單日期", order_date_label: "原始日期標籤",
@@ -85,6 +89,9 @@
     start.textContent = startingRecognition || processing ? "辨識中"
       : state?.run?.status === "failed" ? "重試辨識"
         : state?.run ? "重新辨識" : "開始 AI 辨識";
+    // 還沒辨識時，辨識是這份傳真的下一步；辨識過後降為次要按鈕
+    start.classList.toggle("quiet", Boolean(state?.run) || !available || !state?.online_enabled);
+    upload.classList.toggle("quiet", upload.disabled);
     panel.setAttribute("aria-busy", String(busy || processing));
     download.hidden = !available;
     if (available) download.href = endpoint("original", state.document.id);
@@ -254,6 +261,7 @@
             const data = await response.json();
             if (version !== selection) return;
             showResult(data.result);
+            result.open = true;
             document.getElementById("faxResultProvenance").textContent = resultProvenance(data.result);
           } catch {
             if (version === selection) setNotice(messages.request_failed, true);
@@ -268,9 +276,9 @@
     provenance.textContent = resultProvenance(next.result);
     const operationText = document.getElementById("faxOperation");
     if (operation === "upload") {
-      operationText.textContent = next.upload_duplicate ? "重複上傳 · 已載入原件與既有紀錄。" : "首次上傳 · 原件已保存。";
+      operationText.textContent = next.upload_duplicate ? "這份傳真之前上傳過，已載入原本的紀錄。" : "";
     } else if (operation === "restore") {
-      operationText.textContent = "已載入保存的原件與紀錄。";
+      operationText.textContent = "";
     }
   }
 
@@ -287,9 +295,10 @@
     if (!state.run) {
       setNotice(state.online_enabled
         ? "原件已保存。按「開始 AI 辨識」才會送交 Gemini。"
-        : "原件已保存。整合站目前使用離線模式。");
+        : "原件已保存。目前是離線模式，可改為人工輸入。");
     } else if (state.run.status === "completed") {
-      setNotice(next.run.attempt === requestedAttempt ? "本次辨識完成。請核對原件。" : "已載入歷史成功結果。");
+      // 載入舊結果時不再多一行提示，狀態看標題旁的標籤
+      setNotice(next.run.attempt === requestedAttempt ? "辨識完成，請對照原稿核對右側表單。" : "");
     } else if (state.run.status === "failed") {
       const previous = state.result ? " 目前顯示上一次成功的結果。" : "";
       const scope = next.run.attempt === requestedAttempt ? "本次" : "歷史";

@@ -6,7 +6,8 @@
 
 - [50 家虛擬客戶的採購需求與逐筆審閱表](datasets/customer-needs-50/README.md)。含客戶原話、用量判讀、45 筆資料完整的待覆核訂單，以及 5 筆需要補問的案例。
 - [原始程式與商品標籤](f-group-mysql)。工作台的進貨選檔可直接瀏覽專案的標籤資料夾，共有 48 個商品規格的可試掃標籤。
-- [完整原始碼 ZIP](oo-farm-workbench-source.zip)。也可以在 GitHub 按 **Code → Download ZIP** 下載整份儲存庫。
+- [完整原始碼 ZIP（main 最新版）](https://github.com/oo-farm-workbench/oo-farm-workbench/archive/refs/heads/main.zip)，等同在 GitHub 按 **Code → Download ZIP**。儲存庫裡的 `oo-farm-workbench-source.zip` 是 2026-12-07 的舊快照，不含之後的傳真、MinIO、LINE 語音／檔案等功能，請不要再用。
+- [驗收案例的起始庫存](docs/acceptance-preconditions.md)。`05_acceptance_scenarios.json` 各案例假設的現有／預留量和種子資料不同，跑案例前先照這份把狀態做出來。
 
 ## 傳真整合預覽
 

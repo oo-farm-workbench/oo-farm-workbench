@@ -109,10 +109,23 @@ function faxOrderState(PDO $db, string $id): array
     faxDocument($db, $id);
     $migrationReady = faxOrderSchemaReady($db);
     $linked = $migrationReady ? faxOrderLink($db, $id) : null;
-    if ($linked) {
-        return ['order' => $linked, 'enabled' => false, 'reason' => 'order_exists'];
-    }
     $row = faxLatestOrderReview($db, $id);
+    if ($linked) {
+        if (!in_array($linked['status'], FAX_ORDER_RESUBMITTABLE, true) || !$row) {
+            return ['order' => $linked, 'enabled' => false, 'reason' => 'order_exists'];
+        }
+        $latest = (int)$row['revision_no'];
+        if ($latest > (int)$linked['review_revision_no']) {
+            // 有比建單版本更新的核對版本：可重新送出（待覆核或已取消的訂單）。
+            $check = faxOrderCheck($db, $id, $row);
+            return ['order' => $linked, 'enabled' => $check['reason'] === null, 'resubmit' => true,
+                'reason' => $check['reason'], 'issues' => $check['issues'] ?? [], 'revision' => $latest];
+        }
+        $check = faxOrderCheck($db, $id, $row);
+        return ['order' => $linked, 'enabled' => false, 'revision' => $latest,
+            'reason' => $check['reason'] === 'review_master_changed' ? 'order_master_changed'
+                : ($linked['status'] === 'cancelled' ? 'order_cancelled' : 'order_exists')];
+    }
     $check = faxOrderCheck($db, $id, $row);
     return [
         'order' => null,
@@ -124,6 +137,9 @@ function faxOrderState(PDO $db, string $id): array
     ];
 }
 
+// 待覆核、已取消的傳真訂單可用較新的核對版本重新送出；已預留請先取消，已出貨不可改。
+const FAX_ORDER_RESUBMITTABLE = ['pending', 'cancelled'];
+
 function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creator): array
 {
     $db->beginTransaction();
@@ -131,11 +147,16 @@ function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creat
         $document = faxDocument($db, $id, true);
         $existing = faxOrderLink($db, $id);
         if ($existing) {
+            if ($revision <= (int)$existing['review_revision_no']) {
+                $db->commit();
+                return ['order' => $existing, 'created' => false];
+            }
+            $result = faxResubmitPendingOrder($db, $id, $existing, $revision, $creator);
             $db->commit();
-            return ['order' => $existing, 'created' => false];
+            return $result;
         }
         if ($document['order_id'] !== null) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'document_linked');
         }
         $review = faxLatestOrderReview($db, $id);
         if ($review && (int)$review['revision_no'] !== $revision) {
@@ -152,7 +173,7 @@ function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creat
         $draft = $verified['draft'];
         $sourceId = $document['source_id'];
         if ($sourceId !== 'SRC-FAX-' . $id) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'source_id_mismatch');
         }
         $orderId = 'ORD-' . $sourceId;
         $received = new DateTimeImmutable($document['received_at'], new DateTimeZone('UTC'));
@@ -173,12 +194,12 @@ function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creat
         $associate = $db->prepare('UPDATE fax_documents SET order_id = ? WHERE fax_id = ? AND order_id IS NULL');
         $associate->execute([$orderId, $id]);
         if ($associate->rowCount() !== 1) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'document_link_failed');
         }
 
         $linked = faxOrderLink($db, $id);
         if ($linked === null) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'link_missing');
         }
         $db->commit();
         return ['order' => $linked, 'created' => true];
@@ -188,4 +209,47 @@ function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creat
         }
         throw $error;
     }
+}
+
+/**
+ * 以較新的核對版本覆寫既有傳真訂單（呼叫端已開交易並鎖住 fax_documents）。
+ * 用途：主檔變動（review_master_changed）後重新核對、或取消後修改再送出。訂單回到待覆核，需重新整單預留。
+ * 需要資料庫權限：UPDATE orders／fax_order_links、DELETE／INSERT order_lines。
+ */
+function faxResubmitPendingOrder(PDO $db, string $id, array $existing, int $revision, string $creator): array
+{
+    $orderId = $existing['order_id'];
+    $lock = $db->prepare('SELECT status FROM orders WHERE order_id = ? FOR UPDATE');
+    $lock->execute([$orderId]);
+    $status = $lock->fetchColumn();
+    if (!in_array($status, FAX_ORDER_RESUBMITTABLE, true)) {
+        throw new FaxException('order_not_resubmittable', 409, 'status:' . $status);
+    }
+    $review = faxLatestOrderReview($db, $id);
+    if (!$review || (int)$review['revision_no'] !== $revision) {
+        throw new FaxException('review_version_conflict', 409);
+    }
+    $verified = faxOrderCheck($db, $id, $review, true);
+    if ($verified['reason'] !== null) {
+        throw new FaxException($verified['reason'], 409);
+    }
+    if ($creator === '') {
+        throw new FaxException('order_creator_required', 422);
+    }
+    $draft = $verified['draft'];
+    $db->prepare("UPDATE orders SET customer_id = ?, delivery_date = ?, status = 'pending' WHERE order_id = ?")
+        ->execute([$draft['customer_id'], $draft['delivery_date'], $orderId]);
+    $db->prepare('DELETE FROM order_lines WHERE order_id = ?')->execute([$orderId]);
+    $insertLine = $db->prepare('INSERT INTO order_lines (order_id, line_no, sku_id, quantity, quantity_kg) VALUES (?, ?, ?, ?, ?)');
+    foreach ($draft['lines'] as $index => $line) {
+        $insertLine->execute([$orderId, $index + 1, $line['sku_id'], $line['quantity'], $line['required_weight_kg']]);
+    }
+    $relink = $db->prepare('UPDATE fax_order_links SET review_revision_no = ?, creator_label = ? WHERE fax_id = ? AND order_id = ?');
+    $relink->execute([$revision, $creator, $id, $orderId]);
+    if ($relink->rowCount() !== 1) {
+        throw new FaxException('order_link_conflict', 409, 'link_missing');
+    }
+    $linked = faxOrderLink($db, $id);
+    return ['order' => $linked, 'created' => false, 'resubmitted' => true,
+        'previous_revision' => (int)$existing['review_revision_no'], 'previous_status' => $status];
 }

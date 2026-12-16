@@ -44,6 +44,8 @@ services:
       - ./f-group-mysql/public:/srv/workbench/public:ro
       - ./f-group-mysql/lib:/srv/workbench/lib:ro
       - ./f-group-mysql/cli:/tools:ro
+      # 傳真客戶／商品別名（同 compose.coolify.yaml）
+      - "./F組_模擬資料集/01_master_data.json:/srv/workbench/data/01_master_data.json:ro"
     depends_on:
       db:
         condition: service_healthy

@@ -1,0 +1,142 @@
+{
+  "synthetic": true,
+  "note": "tests/fixtures/fax 五張模擬餐廳傳真的內容（人工抄錄，非 AI 辨識結果）。suggested_customer_id 是模糊候選第一名，實際仍由人工確認。",
+  "orders": [
+    {
+      "fixture": "fax-heri.pdf",
+      "customer_name": "禾日小館",
+      "suggested_customer_id": "C01",
+      "order_date": "2026-12-10",
+      "delivery_date": "2026-12-14",
+      "lines": [
+        {
+          "sku_id": "SKU-D",
+          "product_name": "小白菜",
+          "package_spec": "1 kg／袋",
+          "unit": "袋",
+          "quantity": "2"
+        },
+        {
+          "sku_id": "SKU-017",
+          "product_name": "菠菜",
+          "package_spec": "6 kg／箱",
+          "unit": "箱",
+          "quantity": "1"
+        }
+      ]
+    },
+    {
+      "fixture": "fax-qinghe.pdf",
+      "customer_name": "青禾廚房",
+      "suggested_customer_id": "C03",
+      "order_date": "2026-12-11",
+      "delivery_date": "2026-12-15",
+      "lines": [
+        {
+          "sku_id": "SKU-A",
+          "product_name": "高麗菜",
+          "package_spec": "5 kg／箱",
+          "unit": "箱",
+          "quantity": "2"
+        },
+        {
+          "sku_id": "SKU-C",
+          "product_name": "青江菜",
+          "package_spec": "2 kg／袋",
+          "unit": "袋",
+          "quantity": "3"
+        },
+        {
+          "sku_id": "SKU-N",
+          "product_name": "柳橙",
+          "package_spec": "5 kg／箱",
+          "unit": "箱",
+          "quantity": "1"
+        }
+      ]
+    },
+    {
+      "fixture": "fax-mumian.pdf",
+      "customer_name": "木棉食堂",
+      "suggested_customer_id": "C04",
+      "order_date": "2026-12-12",
+      "delivery_date": "2026-12-16",
+      "lines": [
+        {
+          "sku_id": "SKU-D",
+          "product_name": "小白菜",
+          "package_spec": "1 kg／袋",
+          "unit": "袋",
+          "quantity": "4"
+        },
+        {
+          "sku_id": "SKU-A",
+          "product_name": "高麗菜",
+          "package_spec": "5 kg／箱",
+          "unit": "箱",
+          "quantity": "1"
+        }
+      ]
+    },
+    {
+      "fixture": "fax-xiaoqiu.pdf",
+      "customer_name": "小丘餐桌",
+      "suggested_customer_id": "C08",
+      "order_date": "2026-12-13",
+      "delivery_date": "2026-12-17",
+      "lines": [
+        {
+          "sku_id": "SKU-017",
+          "product_name": "菠菜",
+          "package_spec": "6 kg／箱",
+          "unit": "箱",
+          "quantity": "2"
+        },
+        {
+          "sku_id": "SKU-C",
+          "product_name": "青江菜",
+          "package_spec": "2 kg／袋",
+          "unit": "袋",
+          "quantity": "1"
+        },
+        {
+          "sku_id": "SKU-N",
+          "product_name": "柳橙",
+          "package_spec": "5 kg／箱",
+          "unit": "箱",
+          "quantity": "2"
+        }
+      ]
+    },
+    {
+      "fixture": "fax-daoxiang.pdf",
+      "customer_name": "稻香便當",
+      "suggested_customer_id": "C17",
+      "order_date": "2026-12-14",
+      "delivery_date": "2026-12-18",
+      "lines": [
+        {
+          "sku_id": "SKU-A",
+          "product_name": "高麗菜",
+          "package_spec": "5 kg／箱",
+          "unit": "箱",
+          "quantity": "3"
+        },
+        {
+          "sku_id": "SKU-D",
+          "product_name": "小白菜",
+          "package_spec": "1 kg／袋",
+          "unit": "袋",
+          "quantity": "5"
+        },
+        {
+          "sku_id": "SKU-C",
+          "product_name": "青江菜",
+          "package_spec": "2 kg／袋",
+          "unit": "袋",
+          "quantity": "2"
+        }
+      ]
+    }
+  ]
+}

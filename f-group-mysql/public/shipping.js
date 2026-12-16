@@ -1,4 +1,6 @@
 const shipOrder = get("shipOrder");
+// 可出貨的訂單：LINE／電話／示範的已預留訂單，加上單品項的已預留傳真訂單。
+const shipOrders = new Map();
 const shipForm = get("shipForm");
 let shipmentPhoto;
 let uploadVersion = 0;
@@ -109,7 +111,7 @@ function shipMessage(text, error = false) {
 }
 
 function shipmentCheck() {
-  const order = orders.get(shipOrder.value);
+  const order = shipOrders.get(shipOrder.value);
   const product = order && products.get(order.sku);
   const scanned = shipmentPhoto?.barcode;
   const sampleLot = shippingSamples[order?.sku]?.lot;
@@ -149,8 +151,13 @@ function shipmentCheck() {
 
 document.addEventListener("farm:state", event => {
   const previous = shipOrder.value;
-  const reserved = event.detail.orders.filter(order => order.status === "reserved");
-  shipOrder.replaceChildren(...reserved.map(order => new Option(order.id + " · " + display(order.sku), order.id)));
+  const faxSingleLine = (event.detail.fax_reserved_orders ?? []).filter(order => order.lines.length === 1)
+    .map(order => ({id: order.source_id, sku: order.lines[0].sku_id, quantity: order.lines[0].quantity,
+      quantity_kg: order.lines[0].quantity_kg, status: "reserved", fax: true}));
+  const reserved = [...event.detail.orders.filter(order => order.status === "reserved"), ...faxSingleLine];
+  shipOrders.clear();
+  for (const order of reserved) shipOrders.set(order.id, order);
+  shipOrder.replaceChildren(...reserved.map(order => new Option((order.fax ? "傳真 " : "") + order.id + " · " + display(order.sku), order.id)));
   if (reserved.some(order => order.id === previous)) shipOrder.value = previous;
   get("shipSampleLinks").replaceChildren(...Object.entries(shippingSamples).filter(([sku]) => products.has(sku)).map(([sku, sample]) => {
     const item = document.createElement("li");
@@ -244,7 +251,7 @@ async function scanShipmentFile(file, loadSample) {
   }
 }
 get("shipDemo").addEventListener("click", () => {
-  const sample = shippingSamples[orders.get(shipOrder.value)?.sku]?.file;
+  const sample = shippingSamples[shipOrders.get(shipOrder.value)?.sku]?.file;
   if (!sample) return;
   get("shipPhoto").value = "";
   scanShipmentFile(undefined, async () => {
