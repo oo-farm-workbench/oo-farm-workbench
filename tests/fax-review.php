@@ -81,3 +81,32 @@ foreach (['0', '-1', '1000000', '0.0009', '1.0001'] as $number) {
 expectReview(faxReviewNumber('0.001') === 0.001 && faxReviewNumber('999999') === 999999.0, 'inclusive quantity boundaries');
 
 expectReview(faxRepeatedSku(['', '', 'SKU-A', 'SKU-A']) === ['SKU-A' => 2], 'unmatched rows are not duplicate SKUs');
+
+function reviewRejection(callable $operation): ?string
+{
+    try {
+        $operation();
+    } catch (FaxException $error) {
+        return $error->reason . '|' . $error->detail;
+    }
+    return null;
+}
+$bounds = faxReviewDateBounds('2026-01-01 00:00:00');
+$badDraft = clone $draft;
+$badDraft->customer_id = str_repeat('C', 25);
+expectReview(reviewRejection(static fn() => faxReviewValidate($source, $issues, $catalog, $badDraft, $bounds)) === 'invalid_review|customer_id:24',
+    'invalid_review names the over-long field');
+$badDraft = clone $draft;
+$badDraft->lines = [$line, $line];
+expectReview(reviewRejection(static fn() => faxReviewValidate($source, $issues, $catalog, $badDraft, $bounds)) === 'invalid_review|line_count:1',
+    'invalid_review reports the expected line count');
+$badDraft = clone $draft;
+$badLine = clone $line;
+$badLine->quantity = 12;
+$badDraft->lines = [$badLine];
+expectReview(reviewRejection(static fn() => faxReviewValidate($source, $issues, $catalog, $badDraft, $bounds)) === 'invalid_review|lines.1.quantity:32',
+    'invalid_review reports line and field');
+$badDraft = clone $draft;
+$badDraft->lines = ['not an object'];
+expectReview(reviewRejection(static fn() => faxReviewValidate($source, $issues, $catalog, $badDraft, $bounds)) === 'invalid_review|line_format:1',
+    'invalid_review reports malformed line');

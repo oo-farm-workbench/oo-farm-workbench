@@ -135,7 +135,7 @@ function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creat
             return ['order' => $existing, 'created' => false];
         }
         if ($document['order_id'] !== null) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'document_linked');
         }
         $review = faxLatestOrderReview($db, $id);
         if ($review && (int)$review['revision_no'] !== $revision) {
@@ -152,7 +152,7 @@ function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creat
         $draft = $verified['draft'];
         $sourceId = $document['source_id'];
         if ($sourceId !== 'SRC-FAX-' . $id) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'source_id_mismatch');
         }
         $orderId = 'ORD-' . $sourceId;
         $received = new DateTimeImmutable($document['received_at'], new DateTimeZone('UTC'));
@@ -173,12 +173,12 @@ function faxCreatePendingOrder(PDO $db, string $id, int $revision, string $creat
         $associate = $db->prepare('UPDATE fax_documents SET order_id = ? WHERE fax_id = ? AND order_id IS NULL');
         $associate->execute([$orderId, $id]);
         if ($associate->rowCount() !== 1) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'document_link_failed');
         }
 
         $linked = faxOrderLink($db, $id);
         if ($linked === null) {
-            throw new FaxException('order_link_conflict', 409);
+            throw new FaxException('order_link_conflict', 409, 'link_missing');
         }
         $db->commit();
         return ['order' => $linked, 'created' => true];

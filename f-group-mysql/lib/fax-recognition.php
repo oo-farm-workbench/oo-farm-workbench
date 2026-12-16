@@ -7,7 +7,9 @@ require_once __DIR__ . '/fax-review.php';
 
 final class FaxException extends RuntimeException
 {
-    public function __construct(public readonly string $reason, public readonly int $httpStatus)
+    /** $detail：給前端顯示的欄位或原因代碼（例如 lines.2.quantity、line_count），不含使用者資料。 */
+    public function __construct(public readonly string $reason, public readonly int $httpStatus,
+        public readonly ?string $detail = null)
     {
         parent::__construct($reason);
     }

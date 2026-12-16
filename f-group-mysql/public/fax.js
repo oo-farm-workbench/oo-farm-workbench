@@ -39,6 +39,10 @@
     feature_disabled: "此功能預計在後續階段開放。",
     database_unavailable: "傳真資料庫暫時無法使用。",
     local_required: "請從本機的工作台操作。",
+    invalid_review: "核對資料格式不正確，請重新載入後再試。",
+    order_link_conflict: "這份傳真已連到其他訂單或來源編號不一致，請重新讀取。",
+    invalid_attempt: "辨識版本編號無效，請重新讀取。",
+    not_found: "找不到這份傳真，請重新讀取。",
   };
   const fields = {
     customer_name: "客戶名稱", order_date: "訂單日期", order_date_label: "原始日期標籤",

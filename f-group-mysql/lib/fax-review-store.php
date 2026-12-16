@@ -87,9 +87,14 @@ function faxReviewSave(PDO $db, string $id, ?int $attempt, stdClass $submission)
     $requestId = $submission->request_id ?? null;
     $expected = $submission->expected_revision ?? null;
     $draft = $submission->draft ?? null;
-    if (!is_string($requestId) || !preg_match('/^[a-f0-9]{32}$/D', $requestId) || !is_int($expected)
-        || $expected < 0 || $expected >= 4294967295 || !$draft instanceof stdClass) {
-        throw new FaxException('invalid_review', 422);
+    if (!is_string($requestId) || !preg_match('/^[a-f0-9]{32}$/D', $requestId)) {
+        throw new FaxException('invalid_review', 422, 'request_id');
+    }
+    if (!is_int($expected) || $expected < 0 || $expected >= 4294967295) {
+        throw new FaxException('invalid_review', 422, 'expected_revision');
+    }
+    if (!$draft instanceof stdClass) {
+        throw new FaxException('invalid_review', 422, 'draft');
     }
     $requestHash = hash('sha256', json_encode([$attempt, $expected, $draft], JSON_THROW_ON_ERROR));
 

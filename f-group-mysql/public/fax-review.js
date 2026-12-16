@@ -278,8 +278,46 @@
     });
     const response = await fetch("fax-api.php?" + query, options);
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error ?? "request_failed");
+    if (!response.ok) {
+      const error = new Error(data.error ?? "request_failed");
+      error.detail = data.detail ?? "";
+      throw error;
+    }
     return data;
+  }
+
+  // 後端錯誤代碼（invalid_review、order_link_conflict）附帶的 detail：欄位或原因。
+  const detailFields = {
+    customer_id: "客戶", order_date: "訂單日期", delivery_date: "交貨日期", notes: "備註", operator: "核對者",
+    reason: "修正原因", resolution: "異常處理原因", sku_id: "商品 SKU", package_spec: "包裝規格",
+    unit: "訂購單位", quantity: "數量", actual_weight_kg: "文件實重",
+  };
+  const detailReasons = {
+    content_type: "請求不是 JSON 格式", too_large: "資料超過 256 KB", json_syntax: "JSON 語法錯誤",
+    json_not_object: "內容不是 JSON 物件", source_mode: "來源參數錯誤（AI／人工）", resolutions: "異常處理原因格式錯誤",
+    request_id: "保存請求缺少識別碼", expected_revision: "保存請求的版本號無效", draft: "保存請求缺少草稿內容",
+    document_linked: "這份傳真已連到其他訂單", source_id_mismatch: "傳真來源編號與訂單不一致",
+    document_link_failed: "傳真文件無法連到新訂單（可能已在其他分頁建單）", link_missing: "建單後找不到連結紀錄",
+  };
+  function errorDetail(detail) {
+    if (!detail) return "";
+    const [key, extra] = String(detail).split(":");
+    if (key === "line_count") return "品項列數與來源不符（應為 " + extra + " 列）";
+    if (key === "line_format") return "第 " + extra + " 列格式錯誤";
+    if (detailReasons[key]) return detailReasons[key];
+    const line = key.match(/^lines\.(\d+)\.(\w+)$/);
+    const field = line ? "第 " + line[1] + " 列「" + (detailFields[line[2]] ?? line[2]) + "」"
+      : "「" + (detailFields[key] ?? key) + "」";
+    return field + "不是文字或超過 " + extra + " 字";
+  }
+  function errorText(error) {
+    if (error?.message === "invalid_review") {
+      return "核對資料格式不正確：" + (errorDetail(error.detail) || "請重新載入後再試") + "。";
+    }
+    if (error?.message === "order_link_conflict") {
+      return "建單連結衝突：" + (errorDetail(error.detail) || "這份傳真已連到其他訂單") + "。請重新載入查看狀態。";
+    }
+    return "";
   }
 
   function showValidation(result) {
@@ -370,7 +408,7 @@
       context.orderState = {order: result.order};
       document.dispatchEvent(new CustomEvent("farm:fax-order-created", {detail: result.order}));
     } catch (error) {
-      context.orderError = orderMessages[error.message] ?? "建單結果未確認。請查閱狀態後再試。";
+      context.orderError = orderMessages[error.message] ?? (errorText(error) || "建單結果未確認。請查閱狀態後再試。");
       await loadOrderAction(context);
     } finally {
       context.creatingOrder = false;
@@ -399,8 +437,8 @@
       const status = showValidation(result);
       setStatus(context.conflict ? "其他分頁已保存較新版本。請重新載入最新版本後再修改。" : status,
         context.conflict || !result.ready);
-    } catch {
-      if (version === requestVersion && context === active) setStatus("目前無法驗證人工資料，請稍後再試。", true);
+    } catch (error) {
+      if (version === requestVersion && context === active) setStatus(errorText(error) || "目前無法驗證人工資料，請稍後再試。", true);
     }
   }
 
@@ -441,7 +479,7 @@
         review_version_conflict: "其他分頁已保存較新版本。本分頁輸入仍在，請比對後重新載入最新版本。",
         review_request_conflict: "此保存請求與既有版本衝突。請重新載入最新版本。",
       };
-      setStatus(message[error.message] ?? "保存結果暫未確認。可用相同內容再按保存，避免重複新增版本。", true);
+      setStatus(message[error.message] ?? (errorText(error) || "保存結果暫未確認。可用相同內容再按保存，避免重複新增版本。"), true);
     } finally {
       context.saving = false;
       if (active === context) {

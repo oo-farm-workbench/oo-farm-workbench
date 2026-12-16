@@ -403,6 +403,10 @@ async function submitFaxReservation(id) {
         fax_order_status_conflict: "目前訂單狀態無法預留，請重新讀取。",
         fax_order_not_found: "找不到此傳真訂單，請重新讀取。",
         fax_stock_unavailable: "無法核對部分商品庫存，請重新讀取。",
+        invalid_fax_order: "傳真訂單編號格式不正確，請重新讀取。",
+        order_link_conflict: "這份傳真已連到其他訂單或來源編號不一致，請重新讀取。",
+        order_migration_required: "傳真建單資料表尚未安裝。",
+        feature_disabled: "此功能尚未開放。",
       };
       faxReservationMessage = {id, error: true, text: messages[data.error] ?? "無法確認預留結果，請重新讀取後再試。"};
     } else {

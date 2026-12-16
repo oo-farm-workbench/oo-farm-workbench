@@ -158,24 +158,27 @@ function faxHandleRequest(?callable $clientFactory = null): never
 
         if ($method === 'POST' && in_array($action, ['validate-review', 'save-review'], true)) {
             $contentType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
-            if ($contentType !== 'application/json' || (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 262144) {
-                throw new FaxException('invalid_review', 422);
+            if ($contentType !== 'application/json') {
+                throw new FaxException('invalid_review', 422, 'content_type');
+            }
+            if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 262144) {
+                throw new FaxException('invalid_review', 422, 'too_large');
             }
             $body = file_get_contents('php://input', false, null, 0, 262145);
             if (!is_string($body) || strlen($body) > 262144) {
-                throw new FaxException('invalid_review', 422);
+                throw new FaxException('invalid_review', 422, 'too_large');
             }
             try {
                 $draft = json_decode($body, false, 64, JSON_THROW_ON_ERROR);
             } catch (JsonException) {
-                throw new FaxException('invalid_review', 422);
+                throw new FaxException('invalid_review', 422, 'json_syntax');
             }
             if (!$draft instanceof stdClass) {
-                throw new FaxException('invalid_review', 422);
+                throw new FaxException('invalid_review', 422, 'json_not_object');
             }
             $mode = $_GET['source'] ?? 'ai';
             if (!in_array($mode, ['ai', 'manual'], true) || ($mode === 'manual' && isset($_GET['attempt']))) {
-                throw new FaxException('invalid_review', 422);
+                throw new FaxException('invalid_review', 422, 'source_mode');
             }
             $attempt = $mode === 'manual' ? null : faxReviewPositiveNumber($_GET['attempt'] ?? null);
             faxJson($action === 'save-review'
@@ -197,7 +200,7 @@ function faxHandleRequest(?callable $clientFactory = null): never
 
         throw new FaxException('not_found', 404);
     } catch (FaxException $error) {
-        faxJson(['error' => $error->reason], $error->httpStatus);
+        faxJson(['error' => $error->reason] + ($error->detail === null ? [] : ['detail' => $error->detail]), $error->httpStatus);
     } catch (FarmAiException $error) {
         faxJson(['error' => $error->reason], 503);
     } catch (PDOException $error) {
