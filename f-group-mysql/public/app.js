@@ -407,7 +407,7 @@ async function submitFaxReservation(id) {
       faxReservationMessage = {id, error: true, text: "整張訂單維持待覆核。缺貨：" + labels.join("、")};
     } else if (!response.ok || data.status !== "reserved") {
       const messages = {
-        fax_order_master_changed: "商品規格或客戶主檔已變更，請先核對差異。",
+        fax_order_master_changed: "商品規格或客戶主檔已變更：請點「建單核對版本」重新核對並保存新版本，再按「以新版本重新送出」，之後回來重新預留。",
         fax_order_review_blocked: "建單核對版本有待確認項目，請核對來源。",
         fax_order_source_mismatch: "訂單資料與建單來源不一致，請核對日期、客戶及來源。",
         fax_order_line_mismatch: "訂單明細與建單來源不一致，請核對 SKU、數量及需求重量。",

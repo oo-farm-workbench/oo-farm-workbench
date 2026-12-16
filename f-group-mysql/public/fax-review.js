@@ -344,23 +344,36 @@
     review_version_conflict: "其他分頁已保存新版，請重新載入核對版本。",
     order_migration_required: "待覆核建單尚未啟用。",
     order_creator_required: "請填寫建單人。",
+    order_master_changed: "客戶或商品主檔已變更，這張訂單無法預留。請在上方重新核對並保存新版本，再按「以新版本重新送出」。",
+    order_cancelled: "訂單已取消。如需恢復或修改，請保存新的核對版本後重新送出。",
+    order_not_resubmittable: "訂單已預留或已出貨，不能直接改單。已預留的請先在訂單詳情取消。",
   };
+  const orderStatusLabels = {pending: "待覆核", reserved: "已預留", cancelled: "已取消", shipped: "已出貨"};
+  const orderCreateLabel = orderCreate.textContent;
 
   function renderOrderAction() {
     const context = active;
     orderActions.hidden = !context?.source;
     const state = context?.orderState;
     orderLink.hidden = !state?.order;
-    orderCreator.disabled = Boolean(state?.order || context?.creatingOrder);
+    orderCreator.disabled = Boolean((state?.order && !state.resubmit) || context?.creatingOrder);
+    orderCreate.textContent = state?.resubmit ? "以新版本重新送出" : orderCreateLabel;
     orderCreate.disabled = !(state?.enabled && state.revision === context.revision &&
       !context.dirty && !context.saving && !context.conflict && !context.creatingOrder &&
       (context.source.manual || context.state.run?.status !== "processing") && orderCreator.value.trim());
     if (state?.order) {
       orderLink.textContent = "查看共用訂單";
       orderLink.href = "?" + new URLSearchParams({"fax-order": state.order.order_id}) + "#reviewHeading";
+      let followUp = "";
+      if (context?.creatingOrder) followUp = "正在以新版本重新送出。";
+      else if (context?.orderError) followUp = context.orderError;
+      else if (state.resubmit && (context?.dirty || context?.saving)) followUp = "請先保存本次核對修正。";
+      else if (state.resubmit && state.revision !== context?.revision) followUp = orderMessages.review_version_conflict;
+      else if (state.resubmit && state.enabled) followUp = "核對版本 " + state.revision + " 可重新送出；送出後訂單回到待覆核，需重新整單預留。";
+      else if (state.reason && state.reason !== "order_exists") followUp = orderMessages[state.reason] ?? "目前無法重新送出。";
       orderStatus.textContent = state.order.order_id + " · " +
-        ({pending: "待覆核", reserved: "已預留"}[state.order.status] ?? state.order.status) +
-        " · 建單版本 " + state.order.review_revision_no;
+        (orderStatusLabels[state.order.status] ?? state.order.status) +
+        " · 建單版本 " + state.order.review_revision_no + (followUp ? "。" + followUp : "");
     } else if (context?.creatingOrder) {
       orderStatus.textContent = "正在建立待覆核訂單。";
     } else if (context?.orderError) {
@@ -406,6 +419,7 @@
         body: {revision: context.revision, creator_label: orderCreator.value.trim()},
       });
       context.orderState = {order: result.order};
+      if (result.resubmitted) loadOrderAction(context);
       document.dispatchEvent(new CustomEvent("farm:fax-order-created", {detail: result.order}));
     } catch (error) {
       context.orderError = orderMessages[error.message] ?? (errorText(error) || "建單結果未確認。請查閱狀態後再試。");

@@ -119,3 +119,41 @@ $qinghe = substr($created['fax-qinghe.pdf']['order_id'], 4);
 expectFlow($code === 422 && str_contains($body['error'], '多品項'), '多品項傳真訂單出貨仍擋下並說明原因');
 [$code, $body] = flowPost('api.php', ['action' => 'reserve', 'source' => $qinghe, 'sku' => 'SKU-A', 'quantity' => '1', 'date' => '2026-12-20']);
 expectFlow($code === 422 && str_contains($body['error'], '傳真訂單詳情'), '傳真訂單不能從 LINE／電話表單預留');
+
+// 改單重新送出：已取消的訂單保存新核對版本後重新送出（回到待覆核）
+$daoxiangSource = $orders[4];
+expectFlow($daoxiangSource['fixture'] === 'fax-daoxiang.pdf', '測試資料順序');
+$edited = flowDraft($daoxiangSource, '客戶來電改成高麗菜 2 箱');
+$edited->lines[0]->quantity = '2';
+$saved = flowSave($db, $daoxiang['fax_id'], 1, $edited);
+$state = faxOrderState($db, $daoxiang['fax_id']);
+expectFlow($state['resubmit'] === true && $state['enabled'] === true && $state['revision'] === 2, '已取消訂單有新核對版本時可重新送出');
+$result = faxCreatePendingOrder($db, $daoxiang['fax_id'], $saved['revision'], '測試二');
+expectFlow($result['resubmitted'] === true && $result['previous_status'] === 'cancelled'
+    && flowStatus($db, $daoxiang['order_id']) === 'pending' && (int)$result['order']['review_revision_no'] === 2, '重新送出後訂單回到待覆核並連到新版本');
+$lines = $db->prepare('SELECT sku_id, quantity_kg FROM order_lines WHERE order_id = ? ORDER BY line_no');
+$lines->execute([$daoxiang['order_id']]);
+expectFlow($lines->fetchAll(PDO::FETCH_KEY_PAIR) === ['SKU-A' => '10.000', 'SKU-D' => '5.000', 'SKU-C' => '4.000'], '訂單明細改成新版本內容');
+expectFlow(faxCreatePendingOrder($db, $daoxiang['fax_id'], 1, '測試')['created'] === false
+    && flowStatus($db, $daoxiang['order_id']) === 'pending', '用舊版本送出不會改單');
+
+// 主檔變動卡住預留 → 回到核對保存新版本 → 重新送出 → 可預留
+$db->exec("UPDATE customers SET display_name = '稻香食堂本店（虛構）' WHERE customer_id = 'C17'");
+expectFlow(flowRejected(static fn() => reserveFaxOrder($db, $daoxiang['order_id']), 'fax_order_master_changed'), '主檔變動後預留被擋');
+$state = faxOrderState($db, $daoxiang['fax_id']);
+expectFlow($state['reason'] === 'order_master_changed' && $state['enabled'] === false, '訂單狀態提示主檔已變更');
+$saved = flowSave($db, $daoxiang['fax_id'], 2, $edited);
+$state = faxOrderState($db, $daoxiang['fax_id']);
+expectFlow($saved['ready'] && $state['resubmit'] === true && $state['enabled'] === true, '依新主檔重新核對後可重新送出');
+faxCreatePendingOrder($db, $daoxiang['fax_id'], $saved['revision'], '測試二');
+$result = reserveFaxOrder($db, $daoxiang['order_id']);
+expectFlow($result['status'] === 'reserved' && $result['shortages'] === [], '重新送出後可整單預留');
+$db->exec("UPDATE customers SET display_name = '稻香食堂（虛構）' WHERE customer_id = 'C17'");
+
+// 已預留的訂單不能直接改單（要先取消）
+$heri = $created['fax-heri.pdf'];
+$saved = flowSave($db, $heri['fax_id'], 1, flowDraft($orders[0], '測試改單'));
+$state = faxOrderState($db, $heri['fax_id']);
+expectFlow($state['enabled'] === false && empty($state['resubmit']), '已預留訂單不提供重新送出');
+expectFlow(flowRejected(static fn() => faxCreatePendingOrder($db, $heri['fax_id'], $saved['revision'], '測試'), 'order_not_resubmittable')
+    && flowStatus($db, $heri['order_id']) === 'reserved', '已預留訂單直接重新送出會被擋，預留不變');
