@@ -40,6 +40,16 @@
   const manualButton = document.getElementById("faxReviewManual");
   const addLine = document.getElementById("faxReviewAddLine");
   const sourceLabel = entry => entry.source_type === "MANUAL" ? "人工輸入" : "AI 第 " + entry.source_attempt + " 次";
+  // 主檔比對狀態（顯示在對應欄位下方）
+  const matchHints = {
+    missing_customer: "原稿沒有客戶名稱", unknown_customer: "主檔找不到這個客戶", ambiguous_customer: "有多個客戶候選",
+    missing_product: "原稿沒有商品名稱", unknown_product: "主檔找不到這個商品", ambiguous_product: "有多個 SKU 候選",
+    missing_package: "原稿沒有包裝規格", package_conflict: "包裝規格與主檔不符", missing_unit: "原稿沒有單位",
+    unit_conflict: "單位與主檔不符", source_uncertain: "原稿欄位待確認",
+  };
+  const columnLabels = ["明細", "商品 SKU", "包裝規格", "單位", "數量", "文件實重 kg", "數量確認", "需求 kg"];
+  const badge = document.getElementById("faxBadge");
+  const customerHint = document.getElementById("faxCustomerHint");
 
   rebaseButton.addEventListener("click", () => {
     if (!active?.state.result || active.conflict || !window.confirm("將以最新 AI 結果開始核對，先前保存版本仍可查看。")) return;
@@ -165,19 +175,27 @@
     const extracted = source.extracted ?? {items: []};
     const bounds = source.date_bounds;
     document.getElementById("faxReviewSource").textContent =
-      source.manual ? "來源：人工輸入。請對照原件填寫，並記錄人工接續原因。" :
-        "依據第 " + source.attempt + " 次辨識（" + (source.provider === "gemini" ? "Gemini" : "離線測試") + "）。";
+      source.manual ? "來源：人工輸入，請對照左側原稿填寫" :
+        "來源：AI 第 " + source.attempt + " 次辨識（" + (source.provider === "gemini" ? "Gemini" : "離線測試") + "），請對照左側原稿";
     document.getElementById("faxReviewReasonLabel").textContent =
       source.manual ? "人工接續原因（必填）" : "修正原因";
     const delivery = form.elements.namedItem("delivery_date");
     delivery.min = bounds.min_delivery_date;
     delivery.max = bounds.max_delivery_date;
     document.getElementById("faxReviewDateBounds").textContent =
-      "台北收件 " + bounds.received_at.replace("T", " ") + "，交貨日範圍 " + delivery.min + " 至 " + delivery.max + "。";
+      "可選 " + delivery.min + " ～ " + delivery.max + "（收件 " + bounds.received_at.replace("T", " ").slice(0, 16) + "）";
     const customer = form.elements.namedItem("customer_id");
     optionList(customer, catalog.customers, matches.customer.candidates, "customer_id",
       row => row.customer_id + " " + row.display_name, "請選擇客戶");
     customer.value = draft?.customer_id ?? matches.customer.customer?.customer_id ?? "";
+    const customerMatch = matches.customer;
+    const candidateNames = (customerMatch.candidates ?? []).map(row => row.customer_id + " " + row.display_name);
+    customerHint.dataset.base = customerMatch.customer || !customerMatch.status ? "" : [
+      (extracted.customer_name ? "原稿「" + extracted.customer_name + "」：" : "") + (matchHints[customerMatch.status] ?? "待確認"),
+      candidateNames.length ? "候選 " + candidateNames.join("、") + "（列在選單最上方）" : "",
+    ].filter(Boolean).join("；");
+    customerHint.textContent = customerHint.dataset.base;
+    customerHint.className = "field-hint candidate";
     for (const field of ["order_date", "delivery_date", "notes", "operator", "reason"]) {
       form.elements.namedItem(field).value = draft?.[field] ?? extracted[field] ?? "";
     }
@@ -193,6 +211,7 @@
       const cells = [];
       const append = content => {
         const cell = document.createElement("td");
+        cell.dataset.label = columnLabels[cells.length];
         cell.append(content);
         row.append(cell);
         cells.push(cell);
@@ -203,9 +222,12 @@
         product => [product.sku_id, product.name, product.specification].join(" · "), "請選擇商品 SKU");
       sku.value = proposal?.sku_id ?? match?.product?.sku_id ?? "";
       const detail = document.createElement("small");
+      const matchNote = match && match.status !== "matched" && matchHints[match.status]
+        ? "原稿" + (item.product_name ? "「" + item.product_name + "」" : "") + "：" + matchHints[match.status] : "";
       const showSpec = () => {
         const selected = catalog.products.find(product => product.sku_id === sku.value);
-        detail.textContent = selected ? "主檔 " + selected.specification + " · " + selected.source_unit : "";
+        detail.textContent = [selected ? "主檔 " + selected.specification + " · " + selected.source_unit : "", matchNote]
+          .filter(Boolean).join("　");
       };
       showSpec();
       append(sku);
@@ -222,17 +244,21 @@
       }
       for (const field of [spec, unit, quantity, actual]) append(field);
       const actualLabel = document.createElement("label");
+      actualLabel.className = "fax-check";
       const actualConfirmed = document.createElement("input");
       actualConfirmed.type = "checkbox";
       actualConfirmed.checked = proposal?.actual_weight_confirmed ?? false;
-      actualLabel.append(actualConfirmed, "已核對實重");
+      actualLabel.append(actualConfirmed, "實重已核對");
       cells[5].append(actualLabel);
       actual.addEventListener("input", () => { actualConfirmed.checked = false; });
       const confirmation = document.createElement("label");
+      confirmation.className = "fax-check";
+      confirmation.title = "已按所選規格重新核對數量";
       const confirmed = document.createElement("input");
       confirmed.type = "checkbox";
       confirmed.checked = proposal?.quantity_confirmed ?? false;
-      confirmation.append(confirmed, "已按所選規格重新核對數量");
+      confirmed.setAttribute("aria-label", "明細 " + line + " 已按所選規格重新核對數量");
+      confirmation.append(confirmed, "已核對");
       append(confirmation);
       const weight = document.createElement("output");
       weight.textContent = "—";
@@ -241,7 +267,7 @@
       if (source.manual && items.length > 1) {
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.className = "btn quiet";
+        remove.className = "btn-link";
         remove.textContent = "移除";
         remove.setAttribute("aria-label", "移除明細 " + line);
         remove.addEventListener("click", () => redrawManualLines(index));
@@ -249,7 +275,9 @@
       }
       for (const field of [spec, unit, quantity]) field.addEventListener("input", () => { confirmed.checked = false; });
       rows.append(row);
-      return {sku, spec, unit, quantity, actual, confirmed, actualConfirmed, weight};
+      const fieldCells = {sku_id: cells[1], package_spec: cells[2], unit: cells[3], quantity: cells[4], actual_weight_kg: cells[5]};
+      const fieldInputs = {sku_id: sku, package_spec: spec, unit, quantity, actual_weight_kg: actual};
+      return {sku, spec, unit, quantity, actual, confirmed, actualConfirmed, weight, fieldCells, fieldInputs};
     });
     resolutions.replaceChildren();
     active.resolutionInputs = (source.display_issues ?? []).map(issue => {
@@ -258,8 +286,11 @@
       const input = inputField("input", "異常處理原因", draft?.resolutions?.[issue.id]);
       input.setAttribute("aria-label", "處理原因：" + issue.reason);
       input.maxLength = 500;
-      label.append(number + (labels[issue.field] ?? issue.field) + " · " + issue.reason, input);
+      const hint = document.createElement("span");
+      hint.className = "field-hint error";
+      label.append(number + (labels[issue.field] ?? issue.field) + " · " + issue.reason, input, hint);
       resolutions.append(label);
+      input.dataset.issueKey = issue.field + ":" + (issue.line_number ?? "");
       return [issue.id, input];
     });
     document.getElementById("faxReviewResolutionSection").hidden = !active.resolutionInputs.length;
@@ -320,19 +351,102 @@
     return "";
   }
 
+  // 清掉上一輪標在欄位旁的錯誤
+  function clearInlineIssues() {
+    for (const node of form.querySelectorAll(".inline-issue")) node.remove();
+    for (const node of form.querySelectorAll("[aria-invalid]")) node.removeAttribute("aria-invalid");
+    for (const hint of form.querySelectorAll("[data-issue]")) { hint.textContent = ""; hint.classList.remove("error"); }
+    for (const [, input] of active?.resolutionInputs ?? []) input.nextElementSibling.textContent = "";
+    customerHint.textContent = customerHint.dataset.base ?? "";
+    customerHint.className = "field-hint candidate";
+  }
+
+  // 把驗證問題放到對應欄位下方；找不到欄位的才列在下方清單
+  function placeIssue(issue, message) {
+    if (issue.code === "unresolved_source_issue") {
+      const input = active.resolutionInputs.map(([, field]) => field)
+        .find(field => field.dataset.issueKey === issue.field + ":" + (issue.line_number ?? ""));
+      if (input) {
+        input.setAttribute("aria-invalid", "true");
+        input.nextElementSibling.textContent = message;
+        return true;
+      }
+      return false;
+    }
+    if (issue.line_number) {
+      const line = active.lineInputs[issue.line_number - 1];
+      const cell = line?.fieldCells[issue.field];
+      if (!cell) return false;
+      line.fieldInputs[issue.field].setAttribute("aria-invalid", "true");
+      const hint = document.createElement("span");
+      hint.className = "field-hint error inline-issue";
+      hint.textContent = message;
+      cell.append(hint);
+      return true;
+    }
+    if (issue.field === "customer_name") {
+      form.elements.namedItem("customer_id").setAttribute("aria-invalid", "true");
+      customerHint.textContent = [message, customerHint.dataset.base].filter(Boolean).join("。");
+      customerHint.className = "field-hint error";
+      return true;
+    }
+    const element = form.elements.namedItem(issue.field);
+    if (!element) return false;
+    element.setAttribute("aria-invalid", "true");
+    const hint = element.parentElement.querySelector("[data-issue]");
+    if (hint) {
+      hint.textContent = message;
+      hint.classList.add("error");
+    } else {
+      const extra = document.createElement("span");
+      extra.className = "field-hint error inline-issue";
+      extra.textContent = message;
+      element.parentElement.append(extra);
+    }
+    return true;
+  }
+
   function showValidation(result) {
     for (const [index, line] of result.draft.lines.entries()) {
       active.lineInputs[index].weight.textContent = line.required_weight_kg ?? "—";
     }
+    clearInlineIssues();
     const list = document.getElementById("faxReviewIssues");
     list.replaceChildren();
     for (const issue of result.issues) {
+      const message = messages[issue.code] ?? issue.code;
+      if (placeIssue(issue, message)) continue;
       const entry = document.createElement("li");
       const line = issue.line_number ? "明細 " + issue.line_number + " · " : "";
-      entry.textContent = line + (labels[issue.field] ? labels[issue.field] + " · " : "") + (messages[issue.code] ?? issue.code);
+      entry.textContent = line + (labels[issue.field] ? labels[issue.field] + " · " : "") + message;
       list.append(entry);
     }
-    return result.ready ? "欄位核對完整。請先保存最新修正，再建立待覆核訂單。" : "尚有待確認欄位，只能保存草稿。";
+    active.ready = result.ready;
+    updateBadge();
+    const saved = !active.dirty && active.revision > 0;
+    if (result.ready && saved) return active.orderState?.order ? "核對完成。" : "核對完成，可以建立待覆核訂單。";
+    return result.ready ? "核對完成。保存後即可建立待覆核訂單。"
+      : "還有 " + result.issues.length + " 項待確認（已標在欄位下方），可先保存草稿。";
+  }
+
+  function updateBadge() {
+    const context = active;
+    const order = context?.orderState?.order;
+    let label = "";
+    let tone = "pending";
+    if (!context || context.loading) label = "";
+    else if (context.state?.run?.status === "processing") label = "辨識中";
+    else if (order) {
+      label = "訂單" + (orderStatusLabels[order.status] ?? order.status);
+      tone = order.status;
+    } else if (!context.source) label = context.state?.online_enabled ? "待辨識" : "待人工輸入";
+    else if (context.ready && !context.dirty && context.revision > 0) {
+      label = "可建單";
+      tone = "reserved";
+    } else label = "待核對";
+    badge.hidden = !label;
+    badge.textContent = label;
+    badge.className = "badge badge-" + tone;
   }
 
   const orderMessages = {
@@ -357,6 +471,14 @@
     const state = context?.orderState;
     orderLink.hidden = !state?.order;
     orderCreator.disabled = Boolean((state?.order && !state.resubmit) || context?.creatingOrder);
+    // 已建單且不能重新送出時，不再顯示建單欄位，只留狀態與連結
+    const locked = Boolean(state?.order && !state.resubmit);
+    orderCreator.closest("label").hidden = locked;
+    orderCreate.hidden = locked;
+    // 同一時間只有一個主要按鈕：可建單（或可重新送出）時是建單，否則是保存
+    const orderStage = Boolean(state?.enabled && state.revision === context?.revision && !context?.dirty);
+    orderCreate.classList.toggle("quiet", !orderStage);
+    saveButton.classList.toggle("quiet", orderStage || saveButton.disabled);
     orderCreate.textContent = state?.resubmit ? "以新版本重新送出" : orderCreateLabel;
     orderCreate.disabled = !(state?.enabled && state.revision === context.revision &&
       !context.dirty && !context.saving && !context.conflict && !context.creatingOrder &&
@@ -387,6 +509,7 @@
     } else {
       orderStatus.textContent = state ? (orderMessages[state.reason] ?? "目前無法建單。") : "正在確認建單條件。";
     }
+    updateBadge();
   }
 
   async function loadOrderAction(context) {
@@ -437,6 +560,8 @@
     rebaseButton.hidden = !active?.state.result || active.saving || active.conflict
       || active.source?.attempt === active.state.result.attempt;
     manualButton.hidden = !active || active.loading || active.source?.manual === true;
+    // 沒有辨識結果時，改為人工輸入就是下一步，用主要按鈕樣式
+    manualButton.className = active?.source ? "btn-link" : "btn";
     manualButton.disabled = Boolean(active?.saving || active?.conflict);
     renderOrderAction();
   }
@@ -480,6 +605,7 @@
       context.revisions = [saved, ...context.revisions.filter(entry => entry.revision !== saved.revision)];
       context.pending = null;
       context.dirty = false;
+      context.ready = saved.ready;
       renderAudit();
       context.orderError = "";
       loadOrderAction(context);

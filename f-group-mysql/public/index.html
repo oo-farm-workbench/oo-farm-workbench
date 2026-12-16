@@ -8,10 +8,10 @@
 *{box-sizing:border-box}body{margin:0}header{background:#122d24;color:white;padding:18px max(5%,calc((100vw - 1220px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{font-size:19px}header span{color:#b9d3c1;font-size:13px}main{max-width:1220px;margin:auto;padding:34px 24px 50px}.intro{display:flex;align-items:end;justify-content:space-between;gap:16px}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:0}p{margin:5px 0 14px;color:#52665b}h2{font-size:18px;margin:0 0 15px}.grid{display:grid;grid-template-columns: minmax(235px,1fr) minmax(0,2.15fr);gap:18px;margin-top:20px}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}.queue{display:grid;gap:9px}.source{text-align:left;background:#f7faf6;color:#20392e;padding:12px;border:1px solid var(--line);border-radius:10px;width:100%}.source[aria-pressed=true]{border-color:#599375;background:#eaf5ed}.source small{display:block;color:#53695b}.source strong{display:block;margin-top:3px}.pill{display:inline-block;background:#e8f3e9;color:#23543c;border-radius:20px;padding:3px 10px;font-size:13px}.split{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.original{background:#f4f7f3;border-radius:9px;padding:12px;margin:10px 0 16px}.original img{display:block;max-width:100%;max-height:180px;margin-top:10px}.fields{display:grid;grid-template-columns:2fr 1fr 1.25fr;gap:10px}[hidden]{display:none!important}label{font-size:13px;color:#42594c;display:grid;gap:5px}input,select,button{font:inherit}select,input{width:100%;min-width:0;border:1px solid #cbd9cf;border-radius:8px;padding:8px;background:#fff;color:#17362a}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #609b79;outline-offset:2px}.btn{background:var(--green);color:white;border:1px solid transparent;border-radius:9px;padding:8px 13px;font-weight:650}.quiet{background:white;color:var(--green);border-color:#cddbd0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.feedback{min-height:23px;margin:10px 0 0;color:#245c44;font-size:14px}.error{color:#a02e23}.stock{margin-top:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:10px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:#52665b}td:nth-child(n+2),th:nth-child(n+2){text-align:right}tbody tr:last-child td{border-bottom:0}.caption{font-size:13px;color:#53695b;margin:0 0 10px}@media(max-width:740px){.grid{grid-template-columns:1fr}.queue{grid-template-columns:1fr 1fr}}@media(max-width:460px){main{padding:23px 12px}.card{padding:14px}.fields,.queue{grid-template-columns:1fr}.intro{align-items:start}}
 .scanner{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 16px;background:#f7faf6}.scanner summary{cursor:pointer;color:var(--green);font-weight:650}.scanner video{display:block;width:100%;max-height:260px;background:#122d24;border-radius:8px;margin-top:12px}.scanner input[type=file]{padding:5px}.scanner .fields{margin-top:10px;grid-template-columns:1fr 1fr}.scanner .actions{margin:10px 0}.scanner .caption{margin:7px 0 0}@media(max-width:460px){.scanner .fields{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="farm.css?v=integration-7-5">
+<link rel="stylesheet" href="farm.css?v=fax-ui-1">
 <script src="seed.js" defer></script><script src="app.js?v=line-file-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=operator-select-1" defer></script><script src="receiving.js?v=operator-select-1" defer></script>
-<script src="fax-review.js?v=integration-7-5" defer></script>
-<script src="fax.js?v=integration-7-2" defer></script>
+<script src="fax-review.js?v=fax-ui-1" defer></script>
+<script src="fax.js?v=fax-ui-1" defer></script>
 </head>
 <body>
 <header class="masthead">
@@ -30,98 +30,104 @@
 <li><a href="#inventory" class="summary-item" id="sumShortItem"><span>庫存不足</span><strong id="sumShort">–</strong><small id="sumShortNote">項可用不到 1 單位</small></a></li>
 </ul>
 <div class="step-head" id="orders"><span class="step-no">1</span><div><h2>訂單覆核預留</h2><p>從接單待辦選一筆訊息，核對商品、數量和交期後按「確認並預留」。</p></div></div>
-<details class="card stock" id="fax">
-<summary id="faxTitle">處理傳真文件</summary>
-<p class="caption">預覽文件、查看辨識紀錄、保存人工核對並建立待覆核訂單。</p>
-<label class="fax-library">已保存的傳真<select id="faxLibrary"><option value="">選擇已保存的傳真</option></select></label>
+<details class="card fax-panel" id="fax">
+<summary><span id="faxTitle">處理傳真文件</span><span id="faxBadge" class="badge" role="status" hidden></span></summary>
+<div class="fax-toolbar">
+<label class="fax-library">傳真<select id="faxLibrary"><option value="">選擇已保存的傳真</option></select></label>
+<details class="fax-upload-box">
+<summary>上傳新傳真</summary>
 <form id="faxUploadForm" class="fax-upload">
-<label>選擇傳真文件<input id="faxDocument" name="document" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" aria-describedby="faxFileHint" required></label>
-<p id="faxFileHint" class="caption">PDF、JPG 或 PNG，每次一份，最多 8 MiB。免費方案請使用合成或去識別的測試文件。</p>
-<div class="actions">
-<button id="faxUpload" class="btn quiet" type="submit" disabled>上傳文件</button>
-<button id="faxStart" class="btn" type="button" disabled>開始 AI 辨識</button>
-</div>
+<input id="faxDocument" name="document" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" aria-label="選擇傳真文件" aria-describedby="faxFileHint" required>
+<button id="faxUpload" class="btn quiet" type="submit" disabled>上傳</button>
+<p id="faxFileHint" class="field-hint">PDF、JPG、PNG，一次一份、8 MiB 內。請用合成或去識別的測試檔。</p>
 </form>
-<p id="faxOperation" class="caption"></p>
-<p id="faxNotice" class="feedback" role="status" aria-live="polite"></p>
-<details id="faxHistory" hidden><summary>辨識紀錄</summary><ol id="faxRunHistory"></ol></details>
-<div class="fax-workspace">
-<div class="fax-layout">
-<div class="fax-original">
-<h3>原始文件</h3>
-<div id="faxPreview"></div>
-<a id="faxDownload" hidden>下載已保存的原件</a>
+</details>
 </div>
-<section id="faxResult" aria-labelledby="faxResultTitle" hidden>
-<h3 id="faxResultTitle">AI 辨識結果</h3>
-<p id="faxResultProvenance" class="caption"></p>
+<p id="faxNotice" class="feedback" role="status" aria-live="polite"></p>
+<div class="fax-workspace">
+<aside class="fax-side" aria-label="傳真原稿">
+<section class="fax-original">
+<div class="fax-head"><h3>原稿</h3><span id="faxResultProvenance" class="fax-meta"></span></div>
+<div id="faxPreview"></div>
+<div class="fax-side-actions"><a id="faxDownload" hidden>下載原件</a><button id="faxStart" class="btn quiet btn-sm" type="button" disabled>開始 AI 辨識</button></div>
+<p id="faxOperation" class="fax-meta"></p>
+</section>
+<details id="faxResult" class="fax-fold" hidden>
+<summary id="faxResultTitle">AI 辨識原文與主檔比對</summary>
 <dl id="faxFields" class="fax-fields"></dl>
 <div class="table-wrap">
-<table>
-<caption>商品明細</caption>
+<table class="fax-table">
+<caption>辨識明細</caption>
 <thead><tr><th scope="col">商品</th><th scope="col">規格</th><th scope="col">數量</th><th scope="col">單位</th><th scope="col">實重（kg）</th><th scope="col">頁碼與原文</th></tr></thead>
 <tbody id="faxLines"></tbody>
 </table>
 </div>
 <section id="faxMasterMatch" aria-labelledby="faxMasterMatchTitle" hidden>
-<h4 id="faxMasterMatchTitle">主檔比對與重量驗證</h4>
-<p id="faxCustomerMatch"></p>
-<div class="table-wrap"><table>
+<h4 id="faxMasterMatchTitle">主檔比對與重量</h4>
+<p id="faxCustomerMatch" class="fax-meta"></p>
+<div class="table-wrap"><table class="fax-table">
 <thead><tr><th scope="col">明細</th><th scope="col">SKU／候選</th><th scope="col">需求重量（kg）</th><th scope="col">文件實重（kg）</th><th scope="col">狀態</th></tr></thead>
 <tbody id="faxMatchLines"></tbody>
 </table></div>
 </section>
 <section id="faxEvidenceSection" hidden><h4>欄位原文</h4><ul id="faxEvidence"></ul></section>
-<h4>缺漏及異常</h4>
-<p id="faxNoIssues">目前沒有標示異常。</p>
+<h4>原稿異常</h4>
+<p id="faxNoIssues" class="fax-meta">沒有標示異常。</p>
 <ul id="faxIssues" class="fax-issues"></ul>
-</section>
+</details>
+<details id="faxHistory" class="fax-fold" hidden><summary>辨識紀錄</summary><ol id="faxRunHistory"></ol></details>
+</aside>
+<section class="fax-review" id="faxReview" aria-labelledby="faxReviewTitle" hidden>
+<div class="fax-head">
+<div><h3 id="faxReviewTitle">核對訂單</h3><p id="faxReviewSource" class="fax-meta"></p></div>
+<button id="faxReviewManual" class="btn-link" type="button" hidden>改為人工輸入</button>
 </div>
-<section class="card fax-review" id="faxReview" aria-labelledby="faxReviewTitle" hidden>
-<h3 id="faxReviewTitle">人工核對與修正</h3>
-<p id="faxReviewSource" class="caption"></p>
-<button id="faxReviewManual" class="btn quiet" type="button" hidden>改為人工輸入</button>
-<p id="faxReviewDateBounds" class="caption"></p>
 <form id="faxReviewForm" novalidate>
 <fieldset id="faxReviewFields" class="fax-review-editor">
+<div class="fax-step"><span class="step-no">1</span><h4>訂單資料</h4></div>
 <div class="fax-review-fields">
-<label>客戶主檔<select name="customer_id"></select></label>
-<label>訂單日期<input type="date" name="order_date"></label>
-<label>交貨日期<input type="date" name="delivery_date"></label>
-<label>備註<textarea name="notes" maxlength="3000" rows="2"></textarea></label>
-<label>核對者（自行填寫，未經身分驗證）<input name="operator" maxlength="80"></label>
-<label><span id="faxReviewReasonLabel">修正原因</span><textarea name="reason" maxlength="1000" rows="2"></textarea></label>
+<label class="fax-wide">客戶<select name="customer_id"></select><span id="faxCustomerHint" class="field-hint"></span></label>
+<label>訂單日期<input type="date" name="order_date"><span class="field-hint" data-issue="order_date"></span></label>
+<label>交貨日期<input type="date" name="delivery_date"><span id="faxReviewDateBounds" class="field-hint"></span></label>
+<label class="fax-wide">備註<textarea name="notes" maxlength="3000" rows="1" placeholder="選填"></textarea></label>
 </div>
-<div class="table-wrap"><table>
-<caption>人工核對明細</caption>
-<thead><tr><th scope="col">明細</th><th scope="col">商品 SKU</th><th scope="col">包裝規格</th><th scope="col">訂購單位</th><th scope="col">訂購數量</th><th scope="col">文件實重（kg）</th><th scope="col">數量確認</th><th scope="col">需求重量（kg）</th></tr></thead>
+<div class="fax-step"><span class="step-no">2</span><h4>商品明細</h4></div>
+<div class="table-wrap fax-lines-wrap"><table class="fax-table fax-review-table">
+<caption class="visually-hidden">人工核對明細</caption>
+<thead><tr><th scope="col">#</th><th scope="col">商品 SKU</th><th scope="col">包裝規格</th><th scope="col">單位</th><th scope="col">數量</th><th scope="col">文件實重 kg</th><th scope="col">數量確認</th><th scope="col">需求 kg</th></tr></thead>
 <tbody id="faxReviewLines"></tbody>
 </table></div>
-<button id="faxReviewAddLine" class="btn quiet" type="button" hidden>新增商品明細</button>
-<section id="faxReviewResolutionSection" hidden>
-<h4>原始異常處理</h4><div id="faxReviewResolutions"></div>
+<button id="faxReviewAddLine" class="btn-link" type="button" hidden>＋ 新增一列</button>
+<section id="faxReviewResolutionSection" class="fax-resolutions" hidden>
+<h5>原稿異常：寫下怎麼處理</h5><div id="faxReviewResolutions"></div>
 </section>
+<div class="fax-step"><span class="step-no">3</span><h4>保存與建單</h4></div>
+<div class="fax-review-fields">
+<label>核對者<input name="operator" maxlength="80" placeholder="自行填寫，未驗證身分"><span class="field-hint" data-issue="operator"></span></label>
+<label><span id="faxReviewReasonLabel">修正原因</span><textarea name="reason" maxlength="1000" rows="1"></textarea><span class="field-hint" data-issue="reason"></span></label>
+</div>
 <p class="feedback" id="faxReviewStatus" role="status"></p>
 <ul class="fax-issues" id="faxReviewIssues"></ul>
-<p class="caption">保存會新增版本，其他分頁也可讀取。</p>
-<div class="actions">
-<button id="faxReviewSave" type="submit" class="btn quiet">保存人工修正</button>
-<button id="faxReviewRebase" type="button" class="btn quiet" hidden>用最新辨識重新核對</button>
+<div class="actions fax-actions">
+<button id="faxReviewSave" type="submit" class="btn">保存核對版本</button>
+<button id="faxReviewRebase" type="button" class="btn-link" hidden>用最新辨識重新核對</button>
 </div>
 </fieldset>
 <button id="faxReviewReload" type="button" class="btn quiet" hidden>重新載入最新版本</button>
 </form>
-<h4>人工修正紀錄</h4>
-<p class="caption" id="faxReviewNoAudit">尚無已保存修正版本。</p>
+<div class="fax-order-actions" id="faxOrderActions" hidden>
+<label>建單人<input id="faxOrderCreator" maxlength="80" autocomplete="off" placeholder="自行填寫，未驗證身分"></label>
+<button type="button" class="btn quiet" id="faxOrderCreate" disabled>建立待覆核訂單</button>
+<p class="fax-order-status" id="faxOrderStatus" role="status"></p>
+<a id="faxOrderLink" hidden>查看共用待覆核訂單</a>
+</div>
+<details class="fax-fold fax-versions">
+<summary>版本紀錄</summary>
+<p class="fax-meta" id="faxReviewNoAudit">尚無已保存版本。</p>
 <ol id="faxReviewAudit"></ol>
 <label>查看歷史版本<select id="faxReviewVersion" disabled><option value="">選擇歷史版本</option></select></label>
 <pre id="faxReviewVersionPreview" aria-live="polite"></pre>
-<div class="fax-order-actions" id="faxOrderActions" hidden>
-  <label>建單人（自行填寫，未驗證）<input id="faxOrderCreator" maxlength="80" autocomplete="off"></label>
-  <button type="button" class="btn quiet" id="faxOrderCreate" disabled>建立待覆核訂單</button>
-  <p class="feedback" id="faxOrderStatus" role="status"></p>
-  <a id="faxOrderLink" hidden>查看共用待覆核訂單</a>
-</div>
+</details>
 </section>
 </div>
 </details>
