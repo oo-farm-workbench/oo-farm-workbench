@@ -54,3 +54,5 @@ echo "$first" | grep -q '"existing":false' && echo "$first" | grep -q '"customer
 echo "$again" | grep -q '"existing":true' && echo "PASS 電話錄音 CLI 重跑讀回原草稿" || { echo "FAIL 重跑：$again"; exit 1; }
 key=$(echo "$first" | grep -o '"source_id":"SRC-PHONE-[a-f0-9]*"' | cut -d'"' -f4)
 docker exec "$tag-s3" sh -c "mc stat t/oo-farm/voice/phone/$key >/dev/null" && echo "PASS 電話錄音原檔存進 MinIO" || { echo "FAIL 電話錄音沒存進 MinIO"; exit 1; }
+# 傳真測試單的模擬庫存（datasets/fax-demo）：套用前不夠、套用後五張單都能預留
+docker exec "$tag-app" php /tests/fax-demo-stock.php
