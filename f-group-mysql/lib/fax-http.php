@@ -75,6 +75,26 @@ function faxHandleRequest(?callable $clientFactory = null): never
             faxJson($reservation, $reservation['shortages'] === [] ? 200 : 409);
         }
 
+        if ($method === 'POST' && $action === 'cancel-fax') {
+            if (!faxOrderSchemaReady($db)) {
+                throw new FaxException('order_migration_required', 503);
+            }
+            $type = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+            $body = file_get_contents('php://input', false, null, 0, 1025);
+            if ($type !== 'application/json' || !is_string($body) || strlen($body) > 1024) {
+                throw new FaxException('invalid_fax_order', 422);
+            }
+            try {
+                $input = json_decode($body, true, 8, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                throw new FaxException('invalid_fax_order', 422);
+            }
+            if (!is_array($input) || array_keys($input) !== ['order_id'] || !is_string($input['order_id'])) {
+                throw new FaxException('invalid_fax_order', 422);
+            }
+            faxJson(cancelFaxOrder($db, $input['order_id']));
+        }
+
         if ($method === 'GET' && $action === 'order-status') {
             faxJson(faxOrderState($db, $id));
         }

@@ -119,3 +119,48 @@ function faxReservationDemand(PDO $db, array $order, array $link, array $lines):
     }
     return $demand;
 }
+
+/**
+ * 取消整張傳真訂單：待覆核或已預留 → 已取消（釋放預留）。已出貨不能取消；重複取消回傳 already_cancelled。
+ * 取消後可在傳真核對保存新版本，再以新版本重新送出（faxCreatePendingOrder）。
+ */
+function cancelFaxOrder(PDO $db, string $orderId): array
+{
+    if (!preg_match('/^ORD-(SRC-FAX-([a-f0-9]{24}))$/D', $orderId, $identity)) {
+        throw new FaxException('invalid_fax_order', 422);
+    }
+    [, $sourceId, $faxId] = $identity;
+    $db->beginTransaction();
+    try {
+        lockWorkbenchInventory($db);
+        $find = $db->prepare('SELECT source_id, channel, status FROM orders WHERE order_id = ? FOR UPDATE');
+        $find->execute([$orderId]);
+        $order = $find->fetch();
+        if (!$order || $order['channel'] !== 'FAX' || $order['source_id'] !== $sourceId) {
+            throw new FaxException('fax_order_not_found', 404);
+        }
+        $link = faxOrderLink($db, $faxId);
+        if (!$link || $link['order_id'] !== $orderId) {
+            throw new FaxException('fax_order_source_mismatch', 409);
+        }
+        if ($order['status'] === 'cancelled') {
+            $db->commit();
+            return ['order_id' => $orderId, 'status' => 'cancelled', 'already_cancelled' => true];
+        }
+        if (!in_array($order['status'], ['pending', 'reserved'], true)) {
+            throw new FaxException('fax_order_status_conflict', 409, 'status:' . $order['status']);
+        }
+        $update = $db->prepare("UPDATE orders SET status = 'cancelled' WHERE order_id = ? AND status IN ('pending', 'reserved')");
+        $update->execute([$orderId]);
+        if ($update->rowCount() !== 1) {
+            throw new FaxException('fax_order_status_conflict', 409);
+        }
+        $db->commit();
+        return ['order_id' => $orderId, 'status' => 'cancelled', 'already_cancelled' => false, 'previous_status' => $order['status']];
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
+    }
+}

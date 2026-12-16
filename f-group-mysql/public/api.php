@@ -230,10 +230,31 @@ try {
     if (!is_array($input)) {
         throw new DomainException('請求格式錯誤：請傳送 JSON 物件。');
     }
+    // 傳真訂單只開放單品項出貨走這裡（與 LINE／電話同一套出貨核對）；預留、取消在傳真訂單詳情，修改回到傳真核對重新送出。
+    $faxShipment = ($input['action'] ?? '') === 'ship' && is_string($input['source'] ?? null)
+        && preg_match('/^SRC-FAX-[a-f0-9]{24}$/D', $input['source'])
+        && !array_key_exists('source_id', $input) && !array_key_exists('order_id', $input);
     foreach (['source', 'source_id', 'order_id'] as $orderField) {
-        if (is_string($input[$orderField] ?? null) && preg_match('/^(?:ORD-)?SRC-FAX-/i', $input[$orderField])) {
-            throw new DomainException('請從傳真訂單詳情操作整單預留。修改、取消、揀貨及出貨尚未開放。');
+        if (!$faxShipment && is_string($input[$orderField] ?? null) && preg_match('/^(?:ORD-)?SRC-FAX-/i', $input[$orderField])) {
+            throw new DomainException('傳真訂單請從傳真訂單詳情操作整單預留或取消；修改請回到傳真核對保存新版本後重新送出。');
         }
+    }
+    if ($faxShipment) {
+        $db->beginTransaction();
+        lockWorkbenchInventory($db);
+        $channel = $db->prepare("SELECT channel FROM orders WHERE order_id = ?");
+        $channel->execute(['ORD-' . $input['source']]);
+        if ($channel->fetchColumn() !== 'FAX') throw new DomainException('找不到這張傳真訂單。請按「重新讀取」後再試。');
+        $lines = $db->prepare("SELECT COUNT(*) FROM order_lines WHERE order_id = ?");
+        $lines->execute(['ORD-' . $input['source']]);
+        if ((int)$lines->fetchColumn() !== 1) {
+            throw new DomainException('多品項傳真訂單的出貨尚未開放（出貨紀錄目前一單只記一個品項）。');
+        }
+        postShipment($db, 'ORD-' . $input['source'], $input);
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
     }
     if (($input['action'] ?? '') === 'receive') {
         $db->beginTransaction();

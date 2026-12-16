@@ -358,7 +358,8 @@ function renderFaxPendingOrder(order) {
     ? " · 人工輸入" : " · 辨識第 " + order.source_attempt_no + " 次");
   const notice = document.createElement("p");
   notice.className = "caption";
-  notice.textContent = "傳真訂單的修改、取消、揀貨及出貨尚未開放。";
+  notice.textContent = "取消：按「取消整張傳真訂單」會釋放預留。修改：已預留的請先取消，再到傳真核對保存新版本並重新送出。"
+    + (order.lines.length === 1 ? "出貨：已預留後到「揀貨出貨」操作。" : "多品項傳真單的出貨尚未開放。");
   details.append(dates, lines, total, trace);
   if (pending) {
     const action = document.createElement("button");
@@ -370,6 +371,16 @@ function renderFaxPendingOrder(order) {
     action.addEventListener("click", () => submitFaxReservation(order.order_id));
     details.append(action);
   }
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.id = "faxCancelOrder";
+  cancel.className = "btn quiet";
+  cancel.disabled = reservingFaxOrder !== null;
+  cancel.textContent = reservingFaxOrder === order.order_id ? "處理中…" : "取消整張傳真訂單";
+  cancel.addEventListener("click", () => {
+    if (window.confirm("確定取消整張傳真訂單？" + (pending ? "" : "已預留的庫存會釋放。"))) submitFaxCancel(order.order_id);
+  });
+  details.append(cancel);
   const note = document.createElement("p");
   note.className = "feedback";
   note.id = "faxReservationResult";
@@ -411,6 +422,37 @@ async function submitFaxReservation(id) {
       faxReservationMessage = {id, error: true, text: messages[data.error] ?? "無法確認預留結果，請重新讀取後再試。"};
     } else {
       faxReservationMessage = {id, text: data.already_reserved ? "整張訂單已預留，請查閱既有結果。" : "已完成整單預留。"};
+    }
+    await request();
+  } catch {
+    faxReservationMessage = {id, error: true, text: "目前無法確認最新狀態，請按「重新讀取」核對結果。"};
+  } finally {
+    reservingFaxOrder = null;
+    render();
+  }
+}
+
+async function submitFaxCancel(id) {
+  if (reservingFaxOrder !== null) return;
+  reservingFaxOrder = id;
+  faxReservationMessage = null;
+  render();
+  try {
+    const response = await fetch("fax-api.php?action=cancel-fax", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({order_id: id}),
+    });
+    const data = await response.json();
+    if (!response.ok || data.status !== "cancelled") {
+      const messages = {
+        fax_order_status_conflict: "這張訂單已出貨或狀態已變更，無法取消。請重新讀取。",
+        fax_order_not_found: "找不到此傳真訂單，請重新讀取。",
+        fax_order_source_mismatch: "訂單與傳真來源不一致，請重新讀取。",
+        invalid_fax_order: "傳真訂單編號格式不正確，請重新讀取。",
+      };
+      faxReservationMessage = {id, error: true, text: messages[data.error] ?? "無法確認取消結果，請重新讀取後再試。"};
+    } else {
+      faxReservationMessage = {id, text: data.already_cancelled ? "這張訂單先前已取消。" : "已取消整張傳真訂單並釋放預留。"};
     }
     await request();
   } catch {

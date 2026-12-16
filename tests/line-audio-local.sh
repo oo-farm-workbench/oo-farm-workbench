@@ -56,3 +56,5 @@ key=$(echo "$first" | grep -o '"source_id":"SRC-PHONE-[a-f0-9]*"' | cut -d'"' -f
 docker exec "$tag-s3" sh -c "mc stat t/oo-farm/voice/phone/$key >/dev/null" && echo "PASS 電話錄音原檔存進 MinIO" || { echo "FAIL 電話錄音沒存進 MinIO"; exit 1; }
 # 傳真測試單的模擬庫存（datasets/fax-demo）：套用前不夠、套用後五張單都能預留
 docker exec "$tag-app" php /tests/fax-demo-stock.php
+# 傳真訂單：整單預留、取消、單品項出貨、改單重新送出
+docker exec "$tag-app" php /tests/fax-order-flow.php
