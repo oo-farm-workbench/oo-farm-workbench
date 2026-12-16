@@ -44,6 +44,50 @@ function faxMatchPackage(?string $value): array
     return ['label' => $text, 'grams' => null, 'unit' => ''];
 }
 
+const FAX_NAME_SUGGESTION_MIN_SCORE = 0.5;
+
+/** 名稱字元 bigram（已正規化的文字）。 */
+function faxNameBigrams(string $text): array
+{
+    $chars = mb_str_split($text, 1, 'UTF-8');
+    $grams = [];
+    for ($i = 0, $last = count($chars) - 1; $i < $last; $i++) {
+        $grams[$chars[$i] . $chars[$i + 1]] = true;
+    }
+    return $grams;
+}
+
+/**
+ * 模糊相似度（0–1），只用來排序候選，不會自動配對。
+ * 前綴包含＝1.0；互相包含＝0.9；共同前綴 ≥ 2 字＝0.5 + 0.1×字數（最高 0.9）；其餘用 bigram Dice 係數。
+ */
+function faxNameSimilarity(string $name, string $label): float
+{
+    $strip = static fn(string $text): string => (string)preg_replace('/\(虛構\)$/u', '', $text);
+    $name = $strip($name);
+    $label = $strip($label);
+    $nameLength = mb_strlen($name, 'UTF-8');
+    $labelLength = mb_strlen($label, 'UTF-8');
+    if ($nameLength < 2 || $labelLength < 2) {
+        return 0.0;
+    }
+    if (str_starts_with($label, $name) || str_starts_with($name, $label)) {
+        return 1.0;
+    }
+    if (str_contains($label, $name) || str_contains($name, $label)) {
+        return 0.9;
+    }
+    $prefix = 0;
+    $limit = min($nameLength, $labelLength);
+    while ($prefix < $limit && mb_substr($name, $prefix, 1, 'UTF-8') === mb_substr($label, $prefix, 1, 'UTF-8')) {
+        $prefix++;
+    }
+    $left = faxNameBigrams($name);
+    $right = faxNameBigrams($label);
+    $dice = 2 * count(array_intersect_key($left, $right)) / (count($left) + count($right));
+    return $prefix >= 2 ? max($dice, min(0.9, 0.5 + 0.1 * $prefix)) : $dice;
+}
+
 function faxNameCandidates(string $name, array $catalog, string $labelField, bool $includeAliasConflicts = false): array
 {
     if ($name === '') {
@@ -52,18 +96,24 @@ function faxNameCandidates(string $name, array $catalog, string $labelField, boo
     $exact = [];
     $aliases = [];
     $suggestions = [];
-    foreach ($catalog as $entry) {
+    foreach ($catalog as $order => $entry) {
         $label = faxMatchText($entry[$labelField]);
+        $aliasTexts = array_map('faxMatchText', $entry['aliases'] ?? []);
         if ($name === $label) {
             $exact[] = $entry;
-        } elseif (in_array($name, array_map('faxMatchText', $entry['aliases'] ?? []), true)) {
+        } elseif (in_array($name, $aliasTexts, true)) {
             $aliases[] = $entry;
-        } elseif (mb_strlen($name, 'UTF-8') >= 2 && mb_strlen($label, 'UTF-8') >= 2
-            && (str_starts_with($label, $name) || str_starts_with($name, $label))) {
-            $suggestions[] = $entry;
+        } else {
+            $score = max(array_map(static fn(string $text): float => faxNameSimilarity($name, $text), [$label, ...$aliasTexts]));
+            if ($score >= FAX_NAME_SUGGESTION_MIN_SCORE) {
+                $suggestions[] = ['score' => $score, 'order' => $order, 'entry' => $entry];
+            }
         }
     }
-    return ['matches' => $includeAliasConflicts ? [...$exact, ...$aliases] : ($exact ?: $aliases), 'suggestions' => array_slice($suggestions, 0, 8)];
+    // 分數高的在前；同分維持主檔順序。
+    usort($suggestions, static fn(array $a, array $b): int => [$b['score'], $a['order']] <=> [$a['score'], $b['order']]);
+    return ['matches' => $includeAliasConflicts ? [...$exact, ...$aliases] : ($exact ?: $aliases),
+        'suggestions' => array_column(array_slice($suggestions, 0, 8), 'entry')];
 }
 
 function faxSourceUncertain(array $issues, array $fields, ?int $line): bool
@@ -224,6 +274,24 @@ function faxRepeatedSku(array $keys): array
     return array_filter(array_count_values($keys), static fn(int $count, string|int $sku): bool => $sku !== '' && $count > 1, ARRAY_FILTER_USE_BOTH);
 }
 
+/**
+ * 別名檔位置：OO_FARM_MASTER_DATA 優先；再找 repo 內的資料集（本機、測試），
+ * 最後找容器掛載位置 /srv/workbench/data（compose.yaml／compose.coolify.yaml 以唯讀掛入）。
+ */
+function faxMasterDataPath(): ?string
+{
+    $configured = getenv('OO_FARM_MASTER_DATA');
+    $candidates = is_string($configured) && $configured !== '' ? [$configured] : [];
+    $candidates[] = dirname(__DIR__, 2) . '/F組_模擬資料集/01_master_data.json';
+    $candidates[] = dirname(__DIR__) . '/data/01_master_data.json';
+    foreach ($candidates as $candidate) {
+        if (is_file($candidate) && is_readable($candidate)) {
+            return $candidate;
+        }
+    }
+    return null;
+}
+
 function faxMasterCatalog(PDO $db, bool $lock = false): array
 {
     $lockClause = $lock ? ' LOCK IN SHARE MODE' : '';
@@ -231,8 +299,8 @@ function faxMasterCatalog(PDO $db, bool $lock = false): array
     $products = $db->query('SELECT sku_id, name, specification, source_unit, conversion_mode, kg_per_unit
         FROM products ORDER BY sku_id' . $lockClause)->fetchAll(PDO::FETCH_ASSOC);
     // Reuse maintained demo aliases only for entries whose live name and specification still agree.
-    $path = dirname(__DIR__, 2) . '/F組_模擬資料集/01_master_data.json';
-    $raw = is_file($path) ? file_get_contents($path) : false;
+    $path = faxMasterDataPath();
+    $raw = $path !== null ? file_get_contents($path) : false;
     $seed = is_string($raw) ? json_decode($raw, true) : null;
     $customerAliases = array_column($seed['customers'] ?? [], null, 'customer_id');
     foreach ($customers as &$customer) {
