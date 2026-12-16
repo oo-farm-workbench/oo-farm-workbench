@@ -59,6 +59,23 @@ git diff --check
 
 使用合成附件，寫入測試限獨立 MariaDB 與 loopback PHP 程序。`tests/fax-test-router.php` 為隔離替身入口，需 CLI web server、明確 selector 和 nonce 環境值，生產 Web 根不得包含 tests。 `tests/replay-fax-fixtures.php` 只在 CLI 且 `OO_FARM_FAX_REPLAY=1` 及獨立 `oo_farm_integration` 目標時使用。manifest 放在站外 `replay/`，包含原檔、SHA-256、來源、時間與 Schema 相容結果。不把測試輸出、DB、私有檔案或額度檔加入 Git。
 
+## 取消、改單、出貨（2026-12-16）
+
+- **取消**：訂單詳情的「取消整張傳真訂單」（`POST fax-api.php?action=cancel-fax`，body `{"order_id": "ORD-SRC-FAX-…"}`）。待覆核或已預留 → 已取消，已預留的庫存一併釋放；已出貨不能取消。
+- **改單／主檔變動**：在傳真核對保存較新的核對版本，按「以新版本重新送出」（同一個 `create-pending-order` 動作，revision 大於建單版本時改走重新送出）。訂單明細改成新版本內容、回到待覆核，需重新整單預留。只限待覆核或已取消的訂單；已預留請先取消，已出貨不能改。主檔（客戶名稱、商品規格）變動造成 `fax_order_master_changed` 時也用這條路。
+- **出貨**：單品項傳真訂單預留後會出現在「揀貨出貨」，走和 LINE／電話相同的條碼、批次、照片核對。多品項傳真訂單的出貨尚未開放（`shipments` 目前以 order_id 為主鍵，一單只記一個品項）。
+- **權限**：重新送出需要 `UPDATE` orders、`fax_order_links(review_revision_no, creator_label)`，以及 order_lines 的 `DELETE`／`INSERT`；取消需要 `UPDATE orders(status)`。正式站 `oo_farm_demo` 的 `oo_farm` 帳號已有；若改用 003 註解建議的最小權限，要補這幾項。
+- **錯誤原因**：`invalid_review`、`order_link_conflict` 會多回 `detail`（例如 `lines.2.quantity:32`、`line_count:3`、`document_linked`），前端翻成中文。
+- **客戶配對**：名稱不完全相同時（例如「稻香便當」對「稻香食堂」），依共同前綴（≥ 2 字）與字元 bigram 相似度排序列出候選，人工選定，不會自動配對。別名檔 `01_master_data.json` 依序找 `OO_FARM_MASTER_DATA`、repo 內的 `F組_模擬資料集/`、容器內 `/srv/workbench/data/`（compose 以唯讀掛入）。
+- **測試傳真的庫存**：`datasets/fax-demo/stock-topup.sql` 補足五張測試傳真需要的庫存，說明見 [datasets/fax-demo/README.md](../datasets/fax-demo/README.md)。
+
+整合測試（一次性 MariaDB＋MinIO 容器，不跑 AI 模型）：
+
+~~~sh
+tests/line-audio-local.sh   # 含 LINE 語音／檔案、電話 CLI、fax-demo-stock.php、fax-order-flow.php
+php tests/voice-order-fields.php
+~~~
+
 ## Docker、Coolify 與正式驗收
 
 現有小組 Compose 預設用 `oo_farm_demo`，只掛載 public 路徑。此傳真模組目前已在 XAMPP 和隔離本機環境測試，現行 Docker／Coolify 配置尚未驗證且缺少相鄰 PHP lib、專用資料庫、擴充、私有儲存與授權配置。另案調整掛載，確保 lib 在 Web 根之外可由 PHP 載入。驗證 PHP 擴充及請求限制、持久化原件、專用 Migration、授權及備份演練。公開部署還需真正的登入、角色／單據附件授權、可信代理及 HTTPS。
