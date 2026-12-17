@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS line_customer_links (
     sender_code CHAR(12) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     customer_id VARCHAR(24) NOT NULL,
-    source ENUM('follow','workbench') NOT NULL,
+    source ENUM('follow','workbench','broadcast') NOT NULL,
     bind_message_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
     confirmed_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

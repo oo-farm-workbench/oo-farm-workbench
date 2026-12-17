@@ -4,6 +4,8 @@ declare(strict_types=1);
 //   GET  /v2/bot/message/{id}/content  模擬 LINE 內容 API，回傳 datasets/voice-demo 的合成錄音
 //   POST /inference                    模擬 whisper-server，回傳固定逐字稿
 //   POST /v2/bot/message/reply         模擬 LINE reply API，記在 /tmp/line-reply-calls.log；replyToken=reply-fail 回 400
+//   POST /v2/bot/message/broadcast     模擬 LINE broadcast API，記在 /tmp/line-broadcast-calls.log（含 X-Line-Retry-Key）；
+//                                      /tmp/line-broadcast-mode 內容 quota／rate／forbidden／server／accepted 模擬 429／429／403／500／409
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $calls = '/tmp/line-audio-stub-calls.log';
 
@@ -30,6 +32,28 @@ if ($path === '/v2/bot/message/reply' && $_SERVER['REQUEST_METHOD'] === 'POST') 
     header('Content-Type: application/json');
     if ($token === 'reply-fail') { http_response_code(400); echo '{"message":"Invalid reply token"}'; exit; }
     echo '{}';
+    exit;
+}
+if ($path === '/v2/bot/message/broadcast' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test-access-token') { http_response_code(401); exit; }
+    $body = json_decode((string)file_get_contents('php://input'), true);
+    $retryKey = $_SERVER['HTTP_X_LINE_RETRY_KEY'] ?? null;
+    $mode = is_file('/tmp/line-broadcast-mode') ? trim((string)file_get_contents('/tmp/line-broadcast-mode')) : '';
+    file_put_contents('/tmp/line-broadcast-calls.log', json_encode(['retry_key' => $retryKey, 'mode' => $mode,
+        'type' => $body['messages'][0]['type'] ?? null, 'text' => $body['messages'][0]['text'] ?? null], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND);
+    header('Content-Type: application/json');
+    header('X-Line-Request-Id: req-' . substr(hash('sha256', (string)$retryKey), 0, 12));
+    [$code, $reply] = match ($mode) {
+        'quota' => [429, '{"message":"You have reached your monthly limit."}'],
+        'rate' => [429, '{"message":"Too Many Requests"}'],
+        'forbidden' => [403, '{"message":"Access to this API is not available for your account"}'],
+        'server' => [500, '{"message":"Internal server error"}'],
+        'accepted' => [409, '{"message":"The retry key is already accepted"}'],
+        default => [200, '{}'],
+    };
+    if ($code === 409) header('X-Line-Accepted-Request-Id: req-accepted');
+    http_response_code($code);
+    echo $reply;
     exit;
 }
 if ($path === '/inference' && $_SERVER['REQUEST_METHOD'] === 'POST') {

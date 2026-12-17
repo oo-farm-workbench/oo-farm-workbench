@@ -65,3 +65,5 @@ docker exec "$tag-app" php /tests/inbox-dismiss.php
 docker exec "$tag-app" php /tests/line-customer-links.php
 # 語音／LINE 文字擷取（單品項、多品項），不需資料庫
 docker run --rm -v "$root:/w:ro" -w /w "$image" php tests/voice-order-fields.php
+# 群發邀請既有好友綁定客戶：broadcast、10 分鐘防重複、錯誤翻譯、7 天內精準店名綁定
+docker exec "$tag-app" php /tests/line-broadcast.php
