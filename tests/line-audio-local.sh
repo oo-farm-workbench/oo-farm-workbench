@@ -58,3 +58,4 @@ docker exec "$tag-s3" sh -c "mc stat t/oo-farm/voice/phone/$key >/dev/null" && e
 docker exec "$tag-app" php /tests/fax-demo-stock.php
 # 傳真訂單：整單預留、取消、單品項出貨、改單重新送出
 docker exec "$tag-app" php /tests/fax-order-flow.php
+docker exec "$tag-app" php /tests/inbox-dismiss.php

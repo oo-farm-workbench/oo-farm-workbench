@@ -79,6 +79,21 @@
 .source, .original, .scanner { background: #f7f3e4; }
 .source[aria-pressed=true] { background: #e9eed9; border-color: #7f976b; }
 .source strong { overflow-wrap: anywhere; }
+.queue-item { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.queue-item > .source { flex: 1; min-width: 0; }
+.queue-delete {
+  flex: none;
+  padding: 0 10px;
+  border: 1px solid #e3c4b4;
+  border-radius: 10px;
+  background: #fff6f1;
+  color: #9a3b1f;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.queue-delete:hover { background: #fde6dc; }
+.queue-delete:disabled { opacity: .5; cursor: default; }
 .order-customer { margin-bottom: 10px; }
 #original { white-space: pre-wrap; overflow-wrap: anywhere; }
 .reserved-orders { margin-top: 18px; }
