@@ -4,7 +4,22 @@ require_once __DIR__ . '/workbench-bootstrap.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
+// 待辦刪除用的欄位：舊資料庫沒有就自動補上（ALTER 會隱含 commit，必須在交易外執行）。
+function inboxDismissReady(PDO $db, bool $create = false): bool {
+    $ready = true;
+    foreach (['line_inbox', 'phone_inbox'] as $table) {
+        $stmt = $db->prepare("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE()
+            AND table_name = ? AND column_name = 'dismissed_at'");
+        $stmt->execute([$table]);
+        if ($stmt->fetchColumn()) continue;
+        if (!$create) { $ready = false; continue; }
+        $db->exec("ALTER TABLE `$table` ADD COLUMN dismissed_at DATETIME NULL DEFAULT NULL");
+    }
+    return $ready;
+}
+
 function state(PDO $db): array {
+    $dismissReady = inboxDismissReady($db);
     $products = $db->query("SELECT p.sku_id, p.name, p.category, p.specification AS spec,
         p.barcode, p.source_unit, p.conversion_mode AS mode, p.kg_per_unit AS factor,
         a.on_hand_kg, a.reserved_kg FROM products p JOIN inventory_availability a USING(sku_id)
@@ -21,7 +36,8 @@ function state(PDO $db): array {
     $customers = $db->query("SELECT customer_id, display_name FROM customers ORDER BY customer_id")->fetchAll();
     $lineSources = $db->query("SELECT i.source_id, i.sender_code, i.raw_text, i.received_at, i.unsent_at, o.customer_id
         FROM line_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
-        WHERE i.unsent_at IS NULL OR o.status IN ('reserved','shipped')
+        WHERE (i.unsent_at IS NULL OR o.status IN ('reserved','shipped'))
+        " . ($dismissReady ? "AND i.dismissed_at IS NULL" : "") . "
         ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
     $hasAudioKey = (bool)$db->query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE()
         AND table_name = 'phone_inbox' AND column_name = 'audio_key'")->fetchColumn();
@@ -30,6 +46,7 @@ function state(PDO $db): array {
         COALESCE(o.customer_id, i.customer_id) AS customer_id, i.sku_id AS sku, i.quantity, i.source_unit,
         i.weight_kg AS weight, i.delivery_date AS date, i.review_note
         FROM phone_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
+        " . ($dismissReady ? "WHERE i.dismissed_at IS NULL" : "") . "
         ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
     // LINE 語音轉成的草稿也放在 phone_inbox；這裡補上來源與處理中／失敗的語音。
     $lineAudioJobs = [];
@@ -260,6 +277,32 @@ try {
         $db->beginTransaction();
         lockWorkbenchInventory($db);
         postReceipt($db, $input);
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if (($input['action'] ?? '') === 'dismiss') {
+        // 從接單待辦刪除一筆 LINE／電話來源：只標記 dismissed_at，原始資料保留。
+        $source = $input['source'] ?? '';
+        $isLine = is_string($source) && preg_match('/^SRC-LINE-[a-f0-9]{26}$/D', $source);
+        $isPhone = is_string($source) && preg_match('/^SRC-PHONE-[a-f0-9]{24}$/D', $source);
+        if (!$isLine && !$isPhone) throw new DomainException('這筆待辦不能刪除（示範資料或傳真請用各自的取消功能）。');
+        inboxDismissReady($db, true);
+        $db->beginTransaction();
+        $table = $isLine ? 'line_inbox' : 'phone_inbox';
+        $find = $db->prepare("SELECT dismissed_at FROM $table WHERE source_id = ? FOR UPDATE");
+        $find->execute([$source]);
+        $row = $find->fetch();
+        if (!$row) throw new DomainException('找不到這筆接單來源。請重新讀取待辦。');
+        $status = $db->prepare("SELECT status FROM orders WHERE order_id = ?");
+        $status->execute(['ORD-' . $source]);
+        $status = $status->fetchColumn();
+        if ($status === 'reserved') throw new DomainException('這筆訂單已預留庫存，不能直接刪除。請先按「取消訂單」釋放預留，再刪除。');
+        if ($status === 'shipped') throw new DomainException('這筆訂單已出貨，不能刪除。');
+        if ($row['dismissed_at'] === null) {
+            $db->prepare("UPDATE $table SET dismissed_at = NOW() WHERE source_id = ?")->execute([$source]);
+        }
         $snapshot = state($db);
         $db->commit();
         echo json_encode($snapshot, JSON_THROW_ON_ERROR);

@@ -468,8 +468,51 @@ document.addEventListener("farm:fax-order-created", event => {
   request().catch(error => feedback(error.message, true));
 });
 
+// 待辦每一筆旁邊的「刪除」：LINE／電話來源標記刪除，傳真待覆核單走整張取消；示範資料不提供。
+function withDelete(button, label, onDelete) {
+  const item = document.createElement("div");
+  item.className = "queue-item";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "queue-delete";
+  remove.textContent = "刪除";
+  remove.setAttribute("aria-label", "刪除這筆訂單：" + label);
+  remove.disabled = reviewSaving || reservingFaxOrder !== null;
+  remove.addEventListener("click", event => {
+    event.stopPropagation();
+    onDelete();
+  });
+  item.append(button, remove);
+  return item;
+}
+
+async function dismissSource(source) {
+  const text = source.raw_text?.length > 40 ? source.raw_text.slice(0, 40) + "…" : source.raw_text ?? "";
+  if (!window.confirm("確定要從待辦刪除這筆訂單？\n\n" + text + "\n\n刪除後不會再出現在待辦清單。")) return;
+  reviewSaving = true;
+  render();
+  try {
+    await request({action: "dismiss", source: source.source_id});
+    feedback("已從待辦刪除這筆訂單。");
+  } catch (error) {
+    feedback(error.message, true);
+  } finally {
+    reviewSaving = false;
+    render();
+  }
+}
+
+function pendingSourceItem(source) {
+  const button = sourceButton(source);
+  if (!source.live) return button;
+  const label = (source.raw_text ?? source.source_id).slice(0, 30);
+  return withDelete(button, label, () => dismissSource(source));
+}
+
 function renderQueues() {
-  const pending = faxPendingOrders.map(faxOrderButton);
+  const pending = faxPendingOrders.map(order => withDelete(faxOrderButton(order), "傳真 " + order.original_name, () => {
+    if (window.confirm("確定要刪除這張傳真訂單？（會整張取消）")) submitFaxCancel(order.order_id);
+  }));
   const shipped = [];
   const reserved = new Map();
   for (const source of [...liveSources, ...inbox.sources]) {
@@ -481,7 +524,7 @@ function renderQueues() {
     } else if (status === "shipped") {
       shipped.push(sourceButton(source));
     } else {
-      pending.push(sourceButton(source));
+      pending.push(pendingSourceItem(source));
     }
   }
   get("queue").replaceChildren(...pending);
