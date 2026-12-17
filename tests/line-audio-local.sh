@@ -71,3 +71,6 @@ docker exec "$tag-app" php /tests/inbox-filter.php
 docker run --rm -v "$root:/w:ro" -w /w "$image" php tests/voice-order-fields.php
 # 群發邀請既有好友綁定客戶：broadcast、10 分鐘防重複、錯誤翻譯、7 天內精準店名綁定
 docker exec "$tag-app" php /tests/line-broadcast.php
+
+# 訂購回覆、預留後通知、持久化編號、重試與隱私
+docker exec "$tag-app" php /tests/order-notify.php

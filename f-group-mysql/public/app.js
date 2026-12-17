@@ -805,6 +805,26 @@ function render() {
   const sender = !selected.sender_code || selected.customer_id ? "" : lineFriendNames[selected.sender_code]
     ? " · LINE 名稱「" + lineFriendNames[selected.sender_code] + "」" : " · 聯絡代碼 " + selected.sender_code;
   get("metadata").textContent = (customer?.display_name ?? "請選擇客戶") + " · " + origin + sender;
+  let notice = get("orderNotification");
+  if (!notice) {
+    notice = document.createElement("div"); notice.id = "orderNotification";
+    get("metadata").after(notice);
+  }
+  notice.replaceChildren();
+  if (order?.notification) {
+    const n = order.notification;
+    const label = document.createElement("p");
+    label.textContent = "訂單編號：" + n.public_number + " · " + (n.status === "sent" ? "LINE 確認通知已送出" : n.error_text || "LINE 確認通知待送出");
+    notice.append(label);
+    if (n.status !== "sent" && order.status === "reserved") {
+      const retry = document.createElement("button"); retry.type = "button"; retry.textContent = "重試 LINE 通知";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        await save({action:"retry-order-notification", source:id}, "已重新檢查通知狀態，訂單預留不變。");
+      });
+      notice.append(retry);
+    }
+  }
   get("original").textContent = selected.unsent_at ? "客戶已收回這則 LINE 訊息。" : selected.raw_text;
   const player = get("voiceAudio");
   const audioUrl = isAudio && Number(selected.has_audio) ? "voice-audio.php?source_id=" + encodeURIComponent(selected.source_id) : "";

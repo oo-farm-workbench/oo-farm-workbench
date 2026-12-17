@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/workbench-bootstrap.php';
 require_once __DIR__ . '/voice-order-fields.php';
+require_once dirname(__DIR__) . '/lib/order-notify.php';
 require_once dirname(__DIR__) . '/lib/line-customer.php';
 require_once dirname(__DIR__) . '/lib/inbox-filter.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -101,6 +102,9 @@ function state(PDO $db): array {
         $orders[$row['id']]['lines'][] = ['line_no' => (int)$row['line_no'], 'sku' => $row['sku'],
             'quantity' => $row['quantity'], 'quantity_kg' => $row['quantity_kg']];
     }
+    $notifications = orderNotifyState($db);
+    foreach ($orders as $key => &$order) $order['notification'] = $notifications[$key] ?? null;
+    unset($order);
     $orders = array_values($orders);
     // 出貨紀錄一個品項一列（同一單的列 order_id 相同）；舊紀錄沒有 shipment_lines，用 shipments 本身的品項。
     $shipments = $db->query(shipmentLinesReady($db)
@@ -558,6 +562,14 @@ try {
         echo json_encode($snapshot, JSON_THROW_ON_ERROR);
         exit;
     }
+    if (($input['action'] ?? '') === 'retry-order-notification') {
+        $source = $input['source'] ?? '';
+        if (!is_string($source) || !preg_match('/^SRC-(LINE|PHONE)-[a-f0-9]+$/D', $source)) throw new DomainException('無效的訂單來源。');
+        orderNotifyReady($db, true);
+        orderNotifySend($db, $source);
+        echo json_encode(state($db), JSON_THROW_ON_ERROR);
+        exit;
+    }
     $source = $input['source'] ?? '';
     $contexts = [
         'SRC-DEMO-01' => ['SRC-DEMO-01', 'C01', 'LINE'],
@@ -576,6 +588,7 @@ try {
     // LINE／LINE 語音的單預留時會記住客戶；對應表要在交易外先建好（CREATE TABLE 會隱含 commit）。
     if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerTablesReady($db, true);
     if ($action === 'ship') shipmentLinesReady($db, true);
+    if ($action === 'reserve' && ($isLine || $isPhone)) orderNotifyReady($db, true);
     $db->beginTransaction();
     lockWorkbenchInventory($db);
     $receivedDate = '2026-11-30';
@@ -689,8 +702,16 @@ try {
     }
     // 這個 LINE 帳號還沒有對應客戶就記住（已有對應不覆蓋，前端會提示是否更新）。
     if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerRemember($db, $source, $customer);
+    if ($action === 'reserve' && ($isLine || $isPhone)) orderNotifyQueue($db, $source);
     $snapshot = state($db);
     $db->commit();
+    // External I/O is strictly post-commit; failure must never turn a saved reservation into HTTP 500.
+    if ($action === 'reserve' && ($isLine || $isPhone)) {
+        try {
+            orderNotifySend($db, $source);
+            $snapshot = state($db);
+        } catch (Throwable $notifyError) { error_log('Order saved; notification unavailable'); }
+    }
     echo json_encode($snapshot, JSON_THROW_ON_ERROR);
 } catch (DomainException | JsonException $e) {
     if (isset($db) && $db->inTransaction()) $db->rollBack();

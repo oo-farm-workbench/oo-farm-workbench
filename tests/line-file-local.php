@@ -90,7 +90,7 @@ expectFile((int)$db->query('SELECT COUNT(*) FROM fax_extraction_runs')->fetchCol
 
 [$code, $body] = workbenchGet('fax-api.php?action=review-documents');
 $names = array_column(json_decode($body, true)['documents'] ?? [], 'name');
-expectFile($code === 200 && in_array('LINE · 和日訂單.pdf', $names, true), '工作台「已保存的傳真」清單看得到 LINE 傳來的檔案');
+expectFile($code === 200 && in_array('禾日小館_2026-12-10.pdf', $names, true), '工作台「已保存的傳真」清單看得到 LINE 傳來的檔案');
 [$code, $body] = workbenchGet('fax-api.php?action=original&id=' . $pdf['fax_id']);
 expectFile($code === 200 && $body === $object['bytes'], '工作台可以開啟 LINE 傳來的原件');
 [, $body] = workbenchGet('api.php');

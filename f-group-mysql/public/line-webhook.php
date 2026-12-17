@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/workbench-bootstrap.php';
+require_once dirname(__DIR__) . '/lib/order-notify.php';
 
 header('Cache-Control: no-store');
 header('Content-Type: application/json; charset=utf-8');
@@ -44,6 +45,7 @@ $unsentIds = [];
 $linkEvents = [];
 // LINE 好友名稱：sender_code => userId（只在記憶體，用來抓顯示名稱，不存 userId）
 $profileUsers = [];
+$orderReplyTokens = [];
 $taipei = new DateTimeZone('Asia/Taipei');
 foreach ($payload['events'] as $event) {
     if (($event['source']['type'] ?? null) !== 'user') continue;
@@ -109,6 +111,7 @@ foreach ($payload['events'] as $event) {
     if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id)) continue;
     $source = 'SRC-LINE-' . substr(hash('sha256', $id), 0, 26);
     $messages[] = [$id, $source, $sender, $text, $receivedAt, $unsentAt];
+    if ($text !== null && is_string($event['replyToken'] ?? null)) $orderReplyTokens[$source] = $event['replyToken'];
     if ($text !== null && $sender !== null) $linkEvents[] = ['type' => 'text', 'sender' => $sender,
         'reply_token' => is_string($event['replyToken'] ?? null) ? $event['replyToken'] : null,
         'message_id' => $id, 'text' => $text];
@@ -133,13 +136,20 @@ if ($linkEvents && is_file(dirname(__DIR__) . '/lib/line-customer.php')) {
 try {
     if ($messages || $audioJobs || $fileJobs) {
         $db ??= connectFarmDatabase();
+        orderNotifyReady($db, true);
+        foreach ($profileUsers as $sender => $user) orderTargetSave($db, $sender, $user);
         $insert = $db->prepare("INSERT INTO line_inbox
             (message_id, source_id, sender_code, raw_text, received_at, unsent_at) VALUES (?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE raw_text = IF(VALUES(unsent_at) IS NOT NULL, NULL, raw_text),
                 sender_code = IF(VALUES(unsent_at) IS NOT NULL, NULL, sender_code),
                 unsent_at = COALESCE(unsent_at, VALUES(unsent_at))");
         $db->beginTransaction();
-        foreach ($messages as $message) $insert->execute($message);
+        foreach ($messages as $message) {
+            $insert->execute($message);
+            if ($message[3] !== null && isset($orderReplyTokens[$message[1]]) && orderAckClaim($db, $message[1], $message[3])) {
+                $replies[] = [$orderReplyTokens[$message[1]], '已收到您的訂購訊息，請稍候人員確認訂單。確認完成後會通知您訂單編號。'];
+            }
+        }
         if ($audioJobs || $unsentIds) {
             // 尚未匯入 line-audio-jobs.sql 的資料庫只會略過語音，文字收件照常運作。
             $audioReady = (bool)$db->query("SELECT 1 FROM information_schema.tables
@@ -198,6 +208,7 @@ try {
     if (isset($db) && $db->inTransaction()) $db->rollBack();
     error_log('LINE inbox storage failed: ' . $e->getCode());
     http_response_code(503);
+    $replies = [];
 }
 // 綁定對話的回覆（replyToken 一次有效）：資料寫完才送，失敗只記 log，不影響回給 LINE 的狀態碼。
 if ($replies || $profileUsers) {

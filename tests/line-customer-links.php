@@ -153,7 +153,7 @@ hook([say($u4, 'lc-402', 'zzz', 'tok-t4b')]);
 expectLink(str_contains(replies('tok-t4b')[0] ?? '', '已轉交人工確認') && pending($db, $u4)['status'] === 'manual'
     && !linkOf($db, $u4), '連續失敗兩次：回覆已轉交人工確認並結束等待');
 hook([say($u4, 'lc-403', '菠菜 2 箱')]);
-expectLink(inInbox($db, 'lc-403') && replies('tok-lc-403') === [], '轉人工後的訊息照常進接單待辦');
+expectLink(inInbox($db, 'lc-403') && str_contains(replies('tok-lc-403')[0] ?? '', '請稍候人員確認訂單'), '轉人工後的訊息照常進接單待辦');
 [, $state] = api();
 $manual = array_values(array_filter($state['line_link_pending'], fn($p) => $p['sender_code'] === code($u4)));
 expectLink($manual && $manual[0]['status'] === 'manual' && str_contains($manual[0]['last_text'], '不存在的店'),

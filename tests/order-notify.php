@@ -1,0 +1,63 @@
+<?php
+require_once '/srv/workbench/public/workbench-bootstrap.php';
+require_once '/srv/workbench/lib/order-notify.php';
+function checkNotify($ok,$label) { if (!$ok) {fwrite(STDERR,"FAIL $label\n");exit(1);} echo "PASS $label\n"; }
+function notifyRequest($payload=null) {
+ $curl=curl_init(str_replace('line-webhook.php','api.php',getenv('WEBHOOK_URL')));
+ curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>['Host: 127.0.0.1:8787','Origin: http://127.0.0.1:8787','Content-Type: application/json']]);
+ if ($payload) curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($payload)]);
+ $body=curl_exec($curl);return [curl_getinfo($curl,CURLINFO_RESPONSE_CODE),json_decode($body,true),$body];
+}
+function notifyWebhook($id,$text) {
+ $payload=json_encode(['events'=>[['type'=>'message','timestamp'=>(int)(microtime(true)*1000),'source'=>['type'=>'user','userId'=>'U'.str_repeat('1',32)],'replyToken'=>'notify-'.$id,'message'=>['type'=>'text','id'=>$id,'text'=>$text]]]]);
+ $curl=curl_init(getenv('WEBHOOK_URL'));curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$payload,CURLOPT_HTTPHEADER=>['Content-Type: application/json','X-Line-Signature: '.base64_encode(hash_hmac('sha256',$payload,'test-channel-secret',true))]]);curl_exec($curl);
+ checkNotify(curl_getinfo($curl,CURLINFO_RESPONSE_CODE)===200,'webhook '.$id);
+ return 'SRC-LINE-'.substr(hash('sha256',$id),0,26);
+}
+$db=connectFarmDatabase();
+@unlink('/tmp/order-push.log');
+$order=notifyWebhook('notify-order','我要2箱6kg的菠菜和1袋1kg玉米筍');
+notifyWebhook('notify-order','我要2箱6kg的菠菜和1袋1kg玉米筍');
+foreach (['菜單','測試','查詢訂單','服務店面','你好'] as $i=>$text) notifyWebhook('notify-no-'.$i,$text);
+checkNotify((int)$db->query("SELECT COUNT(*) FROM line_order_acknowledgements WHERE source_id='$order'")->fetchColumn()===1,'訂購回覆事件去重');
+$replies=file_get_contents('/tmp/line-reply-calls.log');
+checkNotify(substr_count($replies,'notify-notify-order')===1,'實際訂購回覆只發一次');
+checkNotify(!str_contains($replies,'notify-notify-no-'),'選單與非訂購不回覆');
+checkNotify(!str_contains($db->query('SELECT encrypted_user FROM line_delivery_targets LIMIT 1')->fetchColumn(),'U111111'),'收件 ID 加密保存');
+[$code,$state,$raw]=notifyRequest();checkNotify(!str_contains($raw,'U111111')&&!str_contains($raw,'encrypted_user'),'state 不曝露收件資料');
+$payload=['action'=>'reserve','source'=>$order,'customer_id'=>'C01','sku'=>'SKU-017','quantity'=>999999,'date'=>(new DateTimeImmutable('tomorrow'))->format('Y-m-d')];
+[$code]=notifyRequest($payload);checkNotify($code===422&&!is_file('/tmp/order-push.log'),'預留失敗不推送');
+$payload['quantity']=1;
+file_put_contents('/tmp/order-push-mode','fail');
+[$code,$state]=notifyRequest($payload);checkNotify($code===200,'推送失敗不影響預留成功');
+$n=orderNotifyState($db)[$order];checkNotify($n['status']==='failed'&&preg_match('/^\d{8}-\d{3,}$/',$n['public_number']),'失敗可見且編號持久化');
+file_put_contents('/tmp/order-push-mode','accepted');
+[$code]=notifyRequest(['action'=>'retry-order-notification','source'=>$order]);
+checkNotify($code===200&&orderNotifyState($db)[$order]['status']==='sent','409 已接受視為成功');
+$before=file('/tmp/order-push.log');
+notifyRequest($payload);notifyRequest(['action'=>'retry-order-notification','source'=>$order]);
+checkNotify(count(file('/tmp/order-push.log'))===count($before),'重複預留與重試不重發');
+$a=json_decode($before[0],true);$b=json_decode($before[1],true);checkNotify($a['key']===$b['key'],'失敗重送沿用 retry key');
+checkNotify(orderNotifyState($db)[$order]['public_number']===$n['public_number'],'重試保持編號');
+$db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$order]);
+unlink('/tmp/order-push-mode');
+
+// Legacy hash-only source: reservation succeeds, operator sees why delivery cannot happen.
+$legacy='SRC-LINE-'.substr(hash('sha256','notify-legacy'),0,26);
+$db->prepare("INSERT INTO line_inbox (message_id,source_id,sender_code,raw_text,received_at) VALUES ('notify-legacy',?,'oldhashonly','菠菜 1 箱',NOW())")->execute([$legacy]);
+$payload['source']=$legacy;
+[$code,$state]=notifyRequest($payload);
+$nLegacy=orderNotifyState($db)[$legacy];
+checkNotify($code===200&&$nLegacy['status']==='failed'&&str_contains($nLegacy['error_text'],'沒有可用的 LINE 收件資料'),'歷史無 userId 不妨礙預留並清楚提示');
+checkNotify($nLegacy['public_number']!==$n['public_number'],'不同訂單外部編號不重複');
+$db->prepare("UPDATE order_notifications SET first_attempt=DATE_SUB(NOW(),INTERVAL 25 HOUR) WHERE source_id=?")->execute([$legacy]);
+$before=count(file('/tmp/order-push.log'));
+notifyRequest(['action'=>'retry-order-notification','source'=>$legacy]);
+checkNotify(count(file('/tmp/order-push.log'))===$before&&str_contains(orderNotifyState($db)[$legacy]['error_text'],'期限已過'),'過期 retry key 不冒險重發');
+$db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$legacy]);
+
+$success=notifyWebhook('notify-success','菠菜 1 箱');
+$payload['source']=$success;
+[$code]=notifyRequest($payload);
+checkNotify($code===200&&orderNotifyState($db)[$success]['status']==='sent','LINE 200 確認推送成功');
+$db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$success]);

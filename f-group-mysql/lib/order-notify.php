@@ -1,0 +1,107 @@
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__) . '/public/voice-order-fields.php';
+require_once __DIR__ . '/line-customer.php';
+
+function orderNotifyReady(PDO $db, bool $create = false): bool {
+    if ($create) {
+        $db->exec('CREATE TABLE IF NOT EXISTS line_delivery_targets (
+ sender_code VARCHAR(12) PRIMARY KEY, encrypted_user TEXT NOT NULL
+) ENGINE=InnoDB');
+        $db->exec("CREATE TABLE IF NOT EXISTS order_notifications (
+ source_id VARCHAR(64) PRIMARY KEY, public_number VARCHAR(32) UNIQUE,
+ retry_key CHAR(36) NOT NULL, status VARCHAR(24) NOT NULL DEFAULT 'pending',
+ first_attempt DATETIME NULL, error_text VARCHAR(200) NULL, sent_at DATETIME NULL
+) ENGINE=InnoDB");
+        $db->exec('CREATE TABLE IF NOT EXISTS order_number_sequences (
+ number_date CHAR(8) PRIMARY KEY, last_number INT NOT NULL
+) ENGINE=InnoDB');
+        $db->exec('CREATE TABLE IF NOT EXISTS line_order_acknowledgements (
+ source_id VARCHAR(64) PRIMARY KEY
+) ENGINE=InnoDB');
+    }
+    return (bool)$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='order_notifications'")->fetchColumn();
+}
+// Only encrypted delivery identifiers are stored; state API never selects this table.
+// Keep the LINE channel secret stable, or re-collect targets on the next inbound message.
+function orderTargetSave(PDO $db, string $sender, string $user): void {
+    $secret = getenv('OO_FARM_LINE_CHANNEL_SECRET');
+    if (!$secret || !preg_match('/^U[0-9a-f]{32}$/iD', $user)) return;
+    $iv = random_bytes(12);
+    $cipher = openssl_encrypt($user, 'aes-256-gcm', hash('sha256', $secret, true), OPENSSL_RAW_DATA, $iv, $tag);
+    $db->prepare('INSERT INTO line_delivery_targets VALUES (?, ?) ON DUPLICATE KEY UPDATE encrypted_user=VALUES(encrypted_user)')
+        ->execute([$sender, base64_encode($iv . $tag . $cipher)]);
+}
+function orderTarget(PDO $db, string $source): ?string {
+    $q = $db->prepare('SELECT sender_code FROM line_inbox WHERE source_id=? UNION ALL SELECT sender_code FROM line_audio_jobs WHERE source_id=?');
+    $q->execute([$source, $source]);
+    $sender = $q->fetchColumn();
+    if (!$sender) return null;
+    $q = $db->prepare('SELECT encrypted_user FROM line_delivery_targets WHERE sender_code=?');
+    $q->execute([$sender]);
+    $raw = base64_decode((string)$q->fetchColumn(), true);
+    if (!$raw || strlen($raw) < 29) return null;
+    return openssl_decrypt(substr($raw, 28), 'aes-256-gcm', hash('sha256', getenv('OO_FARM_LINE_CHANNEL_SECRET') ?: '', true),
+        OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16)) ?: null;
+}
+function isOrderText(PDO $db, string $text): bool {
+    $products = $db->query('SELECT * FROM products')->fetchAll();
+    foreach (extractVoiceLines($text, $products) as $line) {
+        if (!empty($line['sku_id']) && ($line['quantity'] ?? 0) > 0) return true;
+    }
+    return false;
+}
+function orderAckClaim(PDO $db, string $source, string $text): bool {
+    if (!isOrderText($db, $text)) return false;
+    $q = $db->prepare('INSERT IGNORE INTO line_order_acknowledgements VALUES (?)');
+    $q->execute([$source]);
+    return $q->rowCount() === 1;
+}
+// Must run within the inventory transaction: rollback also rolls back the number and outbox.
+function orderNotifyQueue(PDO $db, string $source): void {
+    $q=$db->prepare('SELECT 1 FROM order_notifications WHERE source_id=?');
+    $q->execute([$source]);
+    if ($q->fetchColumn()) return;
+    $day=(new DateTimeImmutable('now', new DateTimeZone('Asia/Taipei')))->format('Ymd');
+    $db->prepare('INSERT INTO order_number_sequences VALUES (?, 1) ON DUPLICATE KEY UPDATE last_number=last_number+1')->execute([$day]);
+    $q=$db->prepare('SELECT last_number FROM order_number_sequences WHERE number_date=?');
+    $q->execute([$day]);
+    $number=$day . '-' . str_pad((string)$q->fetchColumn(), 3, '0', STR_PAD_LEFT);
+    $hex=bin2hex(random_bytes(16));
+    $uuid=substr($hex,0,8).'-'.substr($hex,8,4).'-4'.substr($hex,13,3).'-8'.substr($hex,17,3).'-'.substr($hex,20);
+    $db->prepare('INSERT INTO order_notifications (source_id, public_number, retry_key) VALUES (?, ?, ?)')->execute([$source,$number,$uuid]);
+}
+function orderNotifySend(PDO $db, string $source): void {
+    $lock='order-notify:' . substr(hash('sha256',$source),0,40);
+    $q=$db->prepare('SELECT GET_LOCK(?, 0)'); $q->execute([$lock]);
+    if (!$q->fetchColumn()) return;
+    try {
+        $q=$db->prepare("SELECT * FROM order_notifications WHERE source_id=?");
+        $q->execute([$source]); $n=$q->fetch();
+        $q=$db->prepare('SELECT status FROM orders WHERE source_id=?'); $q->execute([$source]);
+        if (!$n || $n['status']==='sent' || $q->fetchColumn()!=='reserved') return;
+        // LINE retry keys expire after 24h: never risk duplicate delivery after that window.
+        if ($n['first_attempt'] && strtotime($n['first_attempt']) < time()-23*3600) throw new RuntimeException('重試期限已過，請人工核對 LINE 紀錄；勿重複建單。');
+        $to=orderTarget($db,$source);
+        if (!$to) throw new RuntimeException('沒有可用的 LINE 收件資料，無法通知；請客戶再傳訊息後重試。');
+        $token=getenv('OO_FARM_LINE_CHANNEL_ACCESS_TOKEN');
+        if (!$token) throw new RuntimeException('LINE 發送設定缺失，訂單仍已預留。');
+        $db->prepare('UPDATE order_notifications SET first_attempt=COALESCE(first_attempt,NOW()) WHERE source_id=?')->execute([$source]);
+        $curl=curl_init(rtrim(getenv('OO_FARM_LINE_API') ?: 'https://api.line.me','/') . '/v2/bot/message/push');
+        curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>2,CURLOPT_TIMEOUT=>5,
+            CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$token,'X-Line-Retry-Key: '.$n['retry_key']],
+            CURLOPT_POSTFIELDS=>json_encode(['to'=>$to,'messages'=>[['type'=>'text','text'=>'您的訂單已確認並預留，訂單編號：'.$n['public_number'].'。']]],JSON_UNESCAPED_UNICODE)]);
+        $accepted=false;
+        curl_setopt($curl,CURLOPT_HEADERFUNCTION,static function($curl,$header) use (&$accepted) { if (stripos($header,'X-Line-Accepted-Request-Id:')===0) $accepted=true; return strlen($header); });
+        $result=curl_exec($curl); $code=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+        if ($result===false || ($code!==200 && !($code===409 && $accepted))) throw new RuntimeException('LINE 通知未成功（HTTP '.$code.'），預留已完成，可重試通知。');
+        $db->prepare("UPDATE order_notifications SET status='sent',sent_at=NOW(),error_text=NULL WHERE source_id=?")->execute([$source]);
+    } catch (Throwable $e) {
+        $message=$e instanceof RuntimeException ? $e->getMessage() : '通知暫時無法送出，預留已完成，可重試通知。';
+        $db->prepare("UPDATE order_notifications SET status='failed',error_text=? WHERE source_id=?")->execute([$message,$source]);
+    } finally { $db->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]); }
+}
+function orderNotifyState(PDO $db): array {
+    if (!orderNotifyReady($db)) return [];
+    return $db->query('SELECT source_id, public_number, status, error_text, sent_at FROM order_notifications')->fetchAll(PDO::FETCH_UNIQUE);
+}

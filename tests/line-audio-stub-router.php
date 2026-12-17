@@ -22,6 +22,14 @@ if (preg_match('#^/v2/bot/message/([A-Za-z0-9_-]+)/content$#', $path, $m)) {
     readfile('/datasets/voice-demo/phone-order-test.wav');
     exit;
 }
+if ($path === '/v2/bot/message/push') {
+    $body=json_decode(file_get_contents('php://input'),true);
+    $mode=is_file('/tmp/order-push-mode') ? trim(file_get_contents('/tmp/order-push-mode')) : '';
+    file_put_contents('/tmp/order-push.log',json_encode(['key'=>$_SERVER['HTTP_X_LINE_RETRY_KEY'] ?? '', 'body'=>$body])."\n",FILE_APPEND);
+    if ($mode==='fail') { http_response_code(500); echo '{}'; exit; }
+    if ($mode==='accepted') { http_response_code(409); header('X-Line-Accepted-Request-Id: previous'); }
+    echo '{}'; exit;
+}
 if ($path === '/v2/bot/message/reply' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test-access-token') { http_response_code(401); exit; }
     $body = json_decode((string)file_get_contents('php://input'), true);
