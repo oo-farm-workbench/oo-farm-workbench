@@ -22,7 +22,19 @@ function rejectedFax(callable $operation, string $reason): bool
 }
 
 $fixtures = __DIR__ . '/fixtures/fax/';
-foreach (['multiple-text.pdf' => 'application/pdf', 'fax-heri.pdf' => 'application/pdf',
+$samples = [
+    '稻香便當_2026-12-14.pdf',
+    '禾日小館_2026-12-10.pdf',
+    '木棉食堂_2026-12-12.pdf',
+    '青禾廚房_2026-12-11.pdf',
+    '小丘餐桌_2026-12-13.pdf',
+];
+foreach ($samples as $sample) {
+    $hash = hash_file('sha256', $fixtures . $sample);
+    expectFax(faxDisplayName($hash, 'old.pdf') === $sample, $sample . ' display name');
+}
+expectFax(faxDisplayName(hash('sha256', 'other'), 'other.pdf') === 'other.pdf', 'preserve other filenames');
+foreach (['multiple-text.pdf' => 'application/pdf', '禾日小館_2026-12-10.pdf' => 'application/pdf',
     'missing-unit.png' => 'image/png', 'blurred.jpg' => 'image/jpeg', 'instruction.pdf' => 'application/pdf'] as $file => $mime) {
     $bytes = file_get_contents($fixtures . $file);
     expectFax(faxFileType($bytes) === $mime, $file . ' format check');

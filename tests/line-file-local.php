@@ -79,7 +79,7 @@ $doc->execute([$img['fax_id']]);
 $imgDoc = $doc->fetch();
 expectFile($imgDoc['original_name'] === 'LINE 圖片 12-07 08:00.png' && $imgDoc['mime_type'] === 'image/png', '圖片用收到時間命名（' . $imgDoc['original_name'] . '）');
 $object = objectGet('fax/' . $pdfDoc['sha256'], 8388608);
-expectFile($object !== null && $object['bytes'] === file_get_contents('/tests/fixtures/fax/fax-heri.pdf'), 'PDF 原檔存進 MinIO');
+expectFile($object !== null && $object['bytes'] === file_get_contents('/tests/fixtures/fax/禾日小館_2026-12-10.pdf'), 'PDF 原檔存進 MinIO');
 expectFile(fileJob($db, 'bad000000001')['status'] === 'failed'
     && str_contains((string)fileJob($db, 'bad000000001')['last_error'], 'PDF、JPG 或 PNG'), '格式不對的檔案標失敗並寫明原因');
 expectFile(fileJob($db, 'img000000003')['status'] === 'unsent' && fileJob($db, 'img000000003')['fax_id'] === null,

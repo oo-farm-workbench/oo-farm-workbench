@@ -82,7 +82,7 @@ foreach ($created as $fixture => $order) {
 }
 
 // 取消：已預留 → 已取消，釋放預留
-$daoxiang = $created['fax-daoxiang.pdf'];
+$daoxiang = $created['稻香便當_2026-12-14.pdf'];
 $before = flowStock($db, 'SKU-A');
 [$code, $body] = flowPost('fax-api.php?action=cancel-fax', ['order_id' => $daoxiang['order_id']]);
 expectFlow($code === 200 && $body['status'] === 'cancelled' && $body['already_cancelled'] === false
@@ -113,7 +113,7 @@ expectFlow(flowStock($db, 'SKU-A') === ['on_hand' => $before['on_hand'] - 5000, 
 expectFlow(in_array($singleOrder['order_id'], array_column($state['shipments'], 'order_id'), true), '出貨紀錄出現在工作台');
 [$code, $body] = flowPost('fax-api.php?action=cancel-fax', ['order_id' => $singleOrder['order_id']]);
 expectFlow($code === 409 && $body['error'] === 'fax_order_status_conflict', '已出貨的傳真訂單不能取消');
-$qinghe = substr($created['fax-qinghe.pdf']['order_id'], 4);
+$qinghe = substr($created['青禾廚房_2026-12-11.pdf']['order_id'], 4);
 [$code, $body] = flowPost('api.php', ['action' => 'ship', 'source' => $qinghe, 'barcode' => $barcode, 'photo' => $photo,
     'lot' => 'LOT-A01', 'quantity' => '2', 'weight' => '', 'operator' => '測試']);
 expectFlow($code === 422 && str_contains($body['error'], '個品項'), '多品項傳真訂單要逐項核對，不能用單品項格式出貨');
@@ -147,7 +147,7 @@ expectFlow($code === 422 && str_contains($body['error'], '傳真訂單詳情'), 
 
 // 改單重新送出：已取消的訂單保存新核對版本後重新送出（回到待覆核）
 $daoxiangSource = $orders[4];
-expectFlow($daoxiangSource['fixture'] === 'fax-daoxiang.pdf', '測試資料順序');
+expectFlow($daoxiangSource['fixture'] === '稻香便當_2026-12-14.pdf', '測試資料順序');
 $edited = flowDraft($daoxiangSource, '客戶來電改成高麗菜 2 箱');
 $edited->lines[0]->quantity = '2';
 $saved = flowSave($db, $daoxiang['fax_id'], 1, $edited);
@@ -176,7 +176,7 @@ expectFlow($result['status'] === 'reserved' && $result['shortages'] === [], '重
 $db->exec("UPDATE customers SET display_name = '稻香食堂（虛構）' WHERE customer_id = 'C17'");
 
 // 已預留的訂單不能直接改單（要先取消）
-$heri = $created['fax-heri.pdf'];
+$heri = $created['禾日小館_2026-12-10.pdf'];
 $saved = flowSave($db, $heri['fax_id'], 1, flowDraft($orders[0], '測試改單'));
 $state = faxOrderState($db, $heri['fax_id']);
 expectFlow($state['enabled'] === false && empty($state['resubmit']), '已預留訂單不提供重新送出');

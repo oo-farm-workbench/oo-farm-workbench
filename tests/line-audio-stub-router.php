@@ -16,7 +16,7 @@ if (preg_match('#^/v2/bot/message/([A-Za-z0-9_-]+)/content$#', $path, $m)) {
     if (str_starts_with($m[1], 'preparing')) { http_response_code(202); exit; }
     // LINE 圖片／檔案（傳真原件）：img* 回 PNG、pdf* 回 PDF、bad* 回不支援的格式
     if (str_starts_with($m[1], 'img')) { header('Content-Type: image/png'); readfile('/tests/fixtures/fax/missing-unit.png'); exit; }
-    if (str_starts_with($m[1], 'pdf')) { header('Content-Type: application/pdf'); readfile('/tests/fixtures/fax/fax-heri.pdf'); exit; }
+    if (str_starts_with($m[1], 'pdf')) { header('Content-Type: application/pdf'); readfile('/tests/fixtures/fax/禾日小館_2026-12-10.pdf'); exit; }
     if (str_starts_with($m[1], 'bad')) { header('Content-Type: application/zip'); echo "PK\x03\x04 not a fax"; exit; }
     header('Content-Type: audio/x-m4a');
     readfile('/datasets/voice-demo/phone-order-test.wav');
