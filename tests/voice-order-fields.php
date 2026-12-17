@@ -50,3 +50,33 @@ $o = extractVoiceOrder('高麗菜四公斤', $day, $customers, $sizes);
 expectVoice($o['sku_id'] === null, '公斤數不是任何包裝規格時不亂配');
 $o = extractVoiceOrder('我要2箱6kg的菠菜和1袋1kg玉米筍', $day, $customers, $sizes);
 expectVoice($o['sku_id'] === null && str_contains($o['review_note'], '多個品項'), '多品項不自動填');
+
+// 多品項：逐段擷取，舊欄位留空，明細在 lines。
+$o = extractVoiceOrder('我要2箱6kg的菠菜和1袋1kg玉米筍', $day, $customers, $sizes);
+expectVoice(count($o['lines']) === 2, '菠菜和玉米筍 → 兩個品項');
+expectVoice($o['lines'][0]['sku_id'] === 'SKU-017' && (float)$o['lines'][0]['quantity'] === 2.0 && $o['lines'][0]['source_unit'] === '箱',
+    '第1項：菠菜 SKU-017 2 箱');
+expectVoice($o['lines'][1]['sku_id'] === 'SKU-I' && (float)$o['lines'][1]['quantity'] === 1.0 && $o['lines'][1]['source_unit'] === '袋',
+    '第2項：玉米筍 SKU-I 1 袋');
+expectVoice($o['quantity'] === null && $o['source_unit'] === null, '多品項時舊的單一數量欄位維持空白');
+$o = extractVoiceOrder('木棉食堂，明天要菠菜兩箱、玉米筍三袋，還有高麗菜5公斤裝一箱', $day, $customers, $sizes);
+expectVoice($o['customer_id'] === 'C04' && $o['delivery_date'] === '2026-12-08', '多品項共用客戶與交期');
+expectVoice(array_map(fn($l) => [$l['sku_id'], (float)$l['quantity']], $o['lines'])
+    === [['SKU-017', 2.0], ['SKU-I', 3.0], ['SKU-A', 1.0]], '頓號、逗號、還有切成三個品項');
+$o = extractVoiceOrder("菠菜，兩箱\n玉米筍，一袋", $day, $customers, $sizes);
+expectVoice(array_map(fn($l) => [$l['sku_id'], (float)$l['quantity']], $o['lines'])
+    === [['SKU-017', 2.0], ['SKU-I', 1.0]], '品名和數量被逗號隔開也能對上；換行切段');
+$o = extractVoiceOrder('高麗菜一箱跟菠菜一箱', $day, $customers, $sizes);
+expectVoice($o['lines'][0]['sku_id'] === null && (float)$o['lines'][0]['quantity'] === 1.0 && $o['lines'][1]['sku_id'] === 'SKU-017'
+    && str_contains($o['review_note'], '第1項（高麗菜）確認商品與包裝規格'), '兩種包裝規格的品項留空並提示逐項核對');
+$o = extractVoiceOrder('菠菜一箱和菠菜兩箱還有玉米筍一袋', $day, $customers, $sizes);
+expectVoice(count($o['lines']) === 2 && (float)$o['lines'][0]['quantity'] === 3.0, '同一商品講兩次合併數量');
+$o = extractVoiceOrder('明天要高麗菜三箱', $day, $customers, $products);
+expectVoice(count($o['lines']) === 1 && $o['lines'][0]['sku_id'] === 'SKU-A' && (float)$o['lines'][0]['quantity'] === 3.0,
+    '單品項的 lines 與舊欄位一致');
+$fruits = [['sku_id' => 'SKU-037', 'name' => '葡萄', 'source_unit' => '箱', 'conversion_mode' => 'fixed', 'kg_per_unit' => '5'],
+    ['sku_id' => 'SKU-040', 'name' => '葡萄柚', 'source_unit' => '箱', 'conversion_mode' => 'fixed', 'kg_per_unit' => '10']];
+$o = extractVoiceOrder('葡萄柚兩箱', $day, $customers, $fruits);
+expectVoice($o['sku_id'] === 'SKU-040' && count($o['lines']) === 1, '葡萄柚不會同時算成葡萄');
+$o = extractVoiceOrder('葡萄柚兩箱和葡萄一箱', $day, $customers, $fruits);
+expectVoice(array_column($o['lines'], 'sku_id') === ['SKU-040', 'SKU-037'], '葡萄柚和葡萄分成兩個品項');

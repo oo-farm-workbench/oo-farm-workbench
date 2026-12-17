@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// 在 web 容器內執行（接在 fax-demo-stock.php 之後，庫存已補足）：傳真訂單整單預留、取消、單品項出貨、改單重新送出。
+// 在 web 容器內執行（接在 fax-demo-stock.php 之後，庫存已補足）：傳真訂單整單預留、取消、單品項與多品項出貨、改單重新送出。
 // 用人工核對版本建單（不呼叫 AI），傳真檔用 tests/fixtures/fax 的模擬傳真。
 require_once '/srv/workbench/public/workbench-bootstrap.php';
 require_once '/srv/workbench/lib/fax-recognition.php';
@@ -116,7 +116,32 @@ expectFlow($code === 409 && $body['error'] === 'fax_order_status_conflict', '已
 $qinghe = substr($created['fax-qinghe.pdf']['order_id'], 4);
 [$code, $body] = flowPost('api.php', ['action' => 'ship', 'source' => $qinghe, 'barcode' => $barcode, 'photo' => $photo,
     'lot' => 'LOT-A01', 'quantity' => '2', 'weight' => '', 'operator' => '測試']);
-expectFlow($code === 422 && str_contains($body['error'], '多品項'), '多品項傳真訂單出貨仍擋下並說明原因');
+expectFlow($code === 422 && str_contains($body['error'], '個品項'), '多品項傳真訂單要逐項核對，不能用單品項格式出貨');
+// 多品項傳真訂單整單出貨：每個品項各自的條碼、批次、數量（實秤品項帶重量）
+$items = $db->prepare('SELECT l.line_no, l.sku_id, l.quantity, l.quantity_kg, p.barcode FROM order_lines l
+    JOIN products p USING (sku_id) WHERE l.order_id = ? ORDER BY l.line_no');
+$items->execute(['ORD-' . $qinghe]);
+$items = $items->fetchAll();
+expectFlow(count($items) > 1, '測試資料：青禾傳真單是多品項');
+$shipLines = array_map(static fn(array $item): array => ['line_no' => (int)$item['line_no'], 'barcode' => $item['barcode'],
+    'lot' => 'LOT-FAX-' . $item['line_no'], 'quantity' => $item['quantity'], 'weight' => $item['quantity_kg']], $items);
+$before = array_combine(array_column($items, 'sku_id'), array_map(static fn(array $item): array => flowStock($db, $item['sku_id']), $items));
+$wrong = $shipLines;
+$wrong[count($wrong) - 1]['barcode'] = 'NOT-A-BARCODE';
+[$code, $body] = flowPost('api.php', ['action' => 'ship', 'source' => $qinghe, 'photo' => $photo, 'operator' => '測試', 'lines' => $wrong]);
+expectFlow($code === 422 && str_contains($body['error'], '條碼與訂單規格不符') && flowStatus($db, 'ORD-' . $qinghe) === 'reserved',
+    '多品項傳真單有一項條碼不符就整單不出貨');
+[$code, $state] = flowPost('api.php', ['action' => 'ship', 'source' => $qinghe, 'photo' => $photo, 'operator' => '測試', 'lines' => $shipLines]);
+expectFlow($code === 200 && flowStatus($db, 'ORD-' . $qinghe) === 'shipped', '多品項傳真訂單整單出貨');
+$moved = true;
+foreach ($items as $item) {
+    $grams = (int)round((float)$item['quantity_kg'] * 1000);
+    $moved = $moved && flowStock($db, $item['sku_id']) === ['on_hand' => $before[$item['sku_id']]['on_hand'] - $grams,
+        'reserved' => $before[$item['sku_id']]['reserved'] - $grams];
+}
+expectFlow($moved, '多品項傳真出貨每個品項都扣現有量並釋放預留');
+$rows = array_values(array_filter($state['shipments'], static fn(array $row): bool => $row['order_id'] === 'ORD-' . $qinghe));
+expectFlow(array_column($rows, 'lot_reference') === array_column($shipLines, 'lot'), '多品項傳真出貨紀錄每項一列');
 [$code, $body] = flowPost('api.php', ['action' => 'reserve', 'source' => $qinghe, 'sku' => 'SKU-A', 'quantity' => '1', 'date' => '2026-12-20']);
 expectFlow($code === 422 && str_contains($body['error'], '傳真訂單詳情'), '傳真訂單不能從 LINE／電話表單預留');
 

@@ -71,7 +71,6 @@ const feedback = (message, error = false) => {
   get("feedback").classList.toggle("error", error);
 };
 function loadState(state) {
-  const keepSku = get("sku").value;
   const keepCustomer = get("orderCustomer").value;
   const nextCustomers = state.customers ?? master.customers;
   const customerOptionsChanged = firstLoad || nextCustomers.length !== customers.length ||
@@ -91,7 +90,10 @@ function loadState(state) {
     heldBySku.set(product.sku_id, Math.round(Number(product.reserved_kg) * 1000));
   }
   for (const order of state.orders) {
-    orders.set(order.id, {...order, weight: order.quantity_kg,
+    // 每單帶 lines；舊版 API 只有單一 sku／quantity 時當成一列。
+    const lines = (order.lines ?? [order]).map(item => ({sku:item.sku, quantity:item.quantity,
+      quantity_kg:item.quantity_kg, weight:item.quantity_kg}));
+    orders.set(order.id, {...order, lines,
       source: order.id === line.source_id && order.channel === "PHONE" ? phone.source_id : order.id});
   }
   faxPendingOrders = state.fax_pending_orders ?? [];
@@ -134,16 +136,16 @@ function loadState(state) {
   if (fileFailed.length) get("lineStatus").textContent += " LINE 傳真檔無法保存：" + fileFailed.length
     + " 份（" + fileFailed[0].received_at.slice(5, 16) + "：" + (fileFailed[0].last_error ?? "原因不明") + "）。";
   if (productOptionsChanged) {
-    get("sku").replaceChildren(new Option("請選擇商品", ""));
+    skuOptionGroups = [];
     for (const category of new Set(master.products.map(product => product.category))) {
       const group = document.createElement("optgroup");
       group.label = category;
       for (const product of master.products.filter(item => item.category === category)) {
         group.append(new Option(display(product.sku_id), product.sku_id));
       }
-      get("sku").append(group);
+      skuOptionGroups.push(group);
     }
-    get("sku").value = keepSku;
+    for (const row of lineRows()) fillSkuSelect(row.querySelector(".line-sku"), row.querySelector(".line-sku").value);
   }
   if (firstLoad) {
     // 第一次開啟時直接選第一筆待覆核來源，不要停在已出貨的單。
@@ -196,16 +198,98 @@ function availableFor(sku) {
   const product = products.get(sku);
   if (!product) return undefined;
   const order = orders.get(docId(selected));
-  const own = order?.status === "reserved" && order.sku === sku ? Math.round(Number(order.quantity_kg) * 1000) : 0;
+  const own = order?.status === "reserved" ? order.lines.filter(item => item.sku === sku)
+    .reduce((sum, item) => sum + Math.round(Number(item.quantity_kg) * 1000), 0) : 0;
   return opening.get(sku) - heldBySku.get(sku) + own;
 }
-function requestedGrams(product) {
-  if (!product) return NaN;
-  if (product.mode === "actual_weight") return Math.round(get("weight").valueAsNumber * 1000);
-  return Math.round(get("quantity").valueAsNumber * Number(product.factor) * 1000);
+// 覆核表單的商品明細：每列一個商品（li.order-line），交期與客戶整單共用。
+const lineList = get("orderLines");
+let skuOptionGroups = [];
+let lineSerial = 0;
+const lineRows = () => [...lineList.querySelectorAll(".order-line")];
+function fillSkuSelect(select, value) {
+  select.replaceChildren(new Option("請選擇商品", ""), ...skuOptionGroups.map(group => group.cloneNode(true)));
+  select.value = value ?? "";
 }
-function quantityProblem(product) {
-  const value = get("quantity").valueAsNumber;
+function rowFields(row) {
+  const sku = row.querySelector(".line-sku");
+  return {sku, quantity:row.querySelector(".line-qty"), weight:row.querySelector(".line-weight"),
+    hint:row.querySelector(".line-avail"), product:products.get(sku.value)};
+}
+function addLineRow(item = {}) {
+  const row = document.createElement("li");
+  row.className = "order-line";
+  const number = document.createElement("span");
+  number.className = "order-line-no";
+  const skuLabel = document.createElement("label");
+  skuLabel.className = "line-sku-field";
+  const sku = document.createElement("select");
+  sku.className = "line-sku";
+  sku.required = true;
+  fillSkuSelect(sku, item.sku);
+  skuLabel.append("商品與規格", sku);
+  const quantityLabel = document.createElement("label");
+  const quantityText = document.createElement("span");
+  quantityText.className = "line-qty-label";
+  const quantity = document.createElement("input");
+  Object.assign(quantity, {className:"line-qty", type:"number", min:"0", max:"999999", step:"1", required:true, inputMode:"decimal"});
+  quantity.value = item.quantity === "" || item.quantity == null ? "" : Number(item.quantity);
+  const hint = document.createElement("span");
+  hint.className = "field-hint line-avail";
+  hint.id = "lineAvail" + (++lineSerial);
+  quantity.setAttribute("aria-describedby", hint.id);
+  quantityLabel.append(quantityText, quantity, hint);
+  const weightLabel = document.createElement("label");
+  weightLabel.className = "line-weight-field";
+  weightLabel.hidden = true;
+  const weight = document.createElement("input");
+  Object.assign(weight, {className:"line-weight", type:"number", min:"0.001", max:"999999", step:"0.001", inputMode:"decimal"});
+  weight.value = item.weight ?? "";
+  weightLabel.append("實秤重量（kg）", weight);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "btn-link line-remove";
+  remove.textContent = "刪除";
+  remove.addEventListener("click", () => {
+    reviewDirty = true;
+    if (lineRows().length > 1) row.remove();
+    else for (const field of [sku, quantity, weight]) field.value = "";
+    updateFields();
+  });
+  sku.addEventListener("change", updateFields);
+  row.append(number, skuLabel, quantityLabel, weightLabel, remove);
+  lineList.append(row);
+  return row;
+}
+// 只有內容不同時才重建，避免自動更新時打斷正在操作的欄位。
+function setLines(items) {
+  const wanted = (items.length ? items : [{}]).map(item => ({sku:item.sku ?? "",
+    quantity:item.quantity === "" || item.quantity == null ? "" : String(Number(item.quantity)),
+    weight:item.weight == null ? "" : String(item.weight)}));
+  const current = lineRows().map(row => {
+    const fields = rowFields(row);
+    return {sku:fields.sku.value, quantity:fields.quantity.value, weight:fields.weight.value};
+  });
+  if (JSON.stringify(wanted) === JSON.stringify(current)) return;
+  lineList.replaceChildren();
+  for (const item of wanted) addLineRow(item);
+}
+const draftLines = draft => draft.lines ?? (draft.sku ? [{sku:draft.sku, quantity:draft.quantity, weight:draft.weight}] : []);
+// LINE／語音來源的自動擷取（server 帶 lines）；包裝單位對不上時數量留空。
+function liveDraft(source) {
+  const items = source.lines ?? (source.sku
+    ? [{sku_id:source.sku, quantity:source.quantity, source_unit:source.source_unit, weight_kg:source.weight}] : []);
+  return {date:source.date, lines:items.map(item => ({sku:item.sku_id ?? "",
+    quantity:item.sku_id && products.get(item.sku_id)?.source_unit === item.source_unit ? item.quantity : "",
+    weight:item.weight_kg ?? ""}))};
+}
+function requestedGrams(product, row) {
+  if (!product) return NaN;
+  const {quantity, weight} = rowFields(row);
+  if (product.mode === "actual_weight") return Math.round(weight.valueAsNumber * 1000);
+  return Math.round(quantity.valueAsNumber * Number(product.factor) * 1000);
+}
+function quantityProblem(product, value) {
   if (!(value >= 0.001 && value <= 999999) || Math.abs(value - Math.round(value * 1000) / 1000) > 0.00000001) {
     return isWholeUnit(product) ? "請輸入整數的訂購數量（以整" + product.source_unit + "計）。"
       : "請輸入有效的訂購數量，必須介於 0.001 到 999999，最多三位小數。";
@@ -215,47 +299,58 @@ function quantityProblem(product) {
   }
   return "";
 }
-function stockProblem(product) {
+function stockProblem(product, row) {
   const available = availableFor(product?.sku_id);
-  const need = requestedGrams(product);
+  const need = requestedGrams(product, row);
   if (available === undefined || !(need > 0) || need <= available) return "";
   return "庫存不足：本單需要 " + kgText(need) + "，目前可用只有 " + stockAmount(Math.max(0, available), product) +
     "（" + kgText(Math.max(0, available)) + "）。請減少數量，或先到 ② 進貨入庫。";
 }
 function updateFields() {
-  const rule = rules.get(get("sku").value);
-  const weighted = rule?.mode === "actual_weight";
-  get("weightField").hidden = !weighted;
-  get("weight").required = weighted;
-  get("weight").disabled = !weighted;
-  get("quantityLabel").textContent = rule ? "訂購數量（" + rule.source_unit + "）" : "訂購數量";
-  get("quantity").step = isWholeUnit(rule) ? "1" : "0.001";
-  get("quantity").min = isWholeUnit(rule) ? "1" : "0.001";
+  const rows = lineRows();
+  rows.forEach((row, index) => {
+    const {quantity, weight, product} = rowFields(row);
+    const weighted = product?.mode === "actual_weight";
+    row.querySelector(".order-line-no").textContent = index + 1;
+    row.querySelector(".line-weight-field").hidden = !weighted;
+    weight.required = weighted;
+    weight.disabled = !weighted;
+    row.querySelector(".line-qty-label").textContent = product ? "訂購數量（" + product.source_unit + "）" : "訂購數量";
+    quantity.step = isWholeUnit(product) ? "1" : "0.001";
+    quantity.min = isWholeUnit(product) ? "1" : "0.001";
+    row.querySelector(".line-remove").setAttribute("aria-label", "刪除第 " + (index + 1) + " 項");
+  });
   const from = receivedDateOf(selected);
   get("date").min = from;
   get("date").max = addYear(from);
   get("dateHint").textContent = from ? "接單日 " + from + " 起一年內" : "";
   updateAvailability();
 }
+// 同一個商品重複列：回傳前面那一列的序號（從 0 起算），沒有重複回傳 -1。
+function duplicateOf(rows, index) {
+  const sku = rowFields(rows[index]).sku.value;
+  return sku ? rows.slice(0, index).findIndex(row => rowFields(row).sku.value === sku) : -1;
+}
 function updateAvailability() {
-  const product = products.get(get("sku").value);
-  const hint = get("availHint");
-  if (!product) {
-    hint.textContent = "先選商品，這裡會顯示可用庫存。";
-    hint.classList.remove("error");
-    return;
-  }
   const status = statusOf(selected);
-  if (status === "shipped") {
-    hint.textContent = "已出貨，這筆訂單不再佔用庫存。";
-    hint.classList.remove("error");
-    return;
-  }
-  const available = availableFor(product.sku_id);
-  const problem = get("quantity").value && quantityProblem(product) || stockProblem(product);
-  hint.textContent = problem || "目前可用：" + stockAmount(Math.max(0, available), product) +
-    (isWholeUnit(product) ? "（" + kgText(Math.max(0, available)) + "）" : "");
-  hint.classList.toggle("error", !!problem);
+  const rows = lineRows();
+  rows.forEach((row, index) => {
+    const {quantity, product, hint} = rowFields(row);
+    let problem = "";
+    if (!product) {
+      hint.textContent = "先選商品，這裡會顯示可用庫存。";
+    } else if (status === "shipped") {
+      hint.textContent = "已出貨，這筆訂單不再佔用庫存。";
+    } else {
+      const earlier = duplicateOf(rows, index);
+      const available = availableFor(product.sku_id);
+      problem = earlier >= 0 ? "和第 " + (earlier + 1) + " 項是同一個商品，請合併成一列。"
+        : quantity.value && quantityProblem(product, quantity.valueAsNumber) || stockProblem(product, row);
+      hint.textContent = problem || "目前可用：" + stockAmount(Math.max(0, available), product) +
+        (isWholeUnit(product) ? "（" + kgText(Math.max(0, available)) + "）" : "");
+    }
+    hint.classList.toggle("error", !!problem);
+  });
 }
 function updateReviewButtons(order) {
   const waitingForLine = selected === phone && orders.get(docId(phone))?.status !== "reserved"
@@ -266,6 +361,7 @@ function updateReviewButtons(order) {
   else if (order?.status === "shipped") reason = "這筆訂單已出貨，不能再修改。出貨紀錄在 ③ 揀貨出貨。";
   else if (waitingForLine) reason = "這是電話改單：請先在左側選原 LINE 訂單（SRC-DEMO-01）按「確認並預留」，再回來套用改單。";
   get("confirm").disabled = !!reason;
+  get("addLine").disabled = !!reason;
   showHint("confirmHint", reviewSaving ? "" : reason);
   get("cancel").disabled = reviewSaving;
 }
@@ -369,7 +465,7 @@ function renderFaxPendingOrder(order) {
   const notice = document.createElement("p");
   notice.className = "caption";
   notice.textContent = "取消：按「取消整張傳真訂單」會釋放預留。修改：已預留的請先取消，再到傳真核對保存新版本並重新送出。"
-    + (order.lines.length === 1 ? "出貨：已預留後到「揀貨出貨」操作。" : "多品項傳真單的出貨尚未開放。");
+    + "出貨：已預留後到「揀貨出貨」整單出貨。";
   details.append(dates, lines, total, trace);
   if (pending) {
     const action = document.createElement("button");
@@ -591,14 +687,14 @@ function renderQueues() {
   get("reservedQueue").replaceChildren(...[...reserved].map(([id, sources]) => {
     const order = orders.get(id);
     const customer = customers.find(item => item.customer_id === sources[0].customer_id);
-    const product = products.get(order.sku);
     const card = document.createElement("li");
     card.className = "reserved-order";
     const title = document.createElement("h3");
     title.textContent = customer?.display_name ?? id;
     const details = document.createElement("p");
     details.className = "caption";
-    details.textContent = display(order.sku) + " × " + Number(order.quantity) + " " + product.source_unit + " · " + order.date + " 交貨";
+    details.textContent = order.lines.map(item => display(item.sku) + " × " + Number(item.quantity) + " "
+      + products.get(item.sku).source_unit).join("、") + " · " + order.date + " 交貨";
     card.append(title, details, ...sources.map(source => sourceButton(source, true)));
     return card;
   }), ...faxReservedOrders.map(order => {
@@ -647,8 +743,12 @@ function render() {
     player.dataset.src = audioUrl;
     if (audioUrl) player.src = audioUrl; else player.removeAttribute("src");
   }
-  const shownQuantity = selected.live && selected.quantity && selected.source_unit
-    ? "辨識的數量：" + Number(selected.quantity) + " " + selected.source_unit + "。 " : "";
+  const heard = (selected.lines ?? []).filter(item => item.quantity && item.source_unit);
+  const shownQuantity = !selected.live ? ""
+    : (selected.lines?.length ?? 0) > 1 ? "辨識的品項：" + selected.lines.map(item => (item.name ?? "未確認商品")
+      + (item.quantity && item.source_unit ? " " + Number(item.quantity) + " " + item.source_unit : "")).join("、") + "。 "
+    : heard.length ? "辨識的數量：" + Number(heard[0].quantity) + " " + heard[0].source_unit + "。 "
+    : selected.quantity && selected.source_unit ? "辨識的數量：" + Number(selected.quantity) + " " + selected.source_unit + "。 " : "";
   const showNote = selected.live && !!selected.review_note && status === "pending";
   get("voiceReviewNote").hidden = !showNote;
   get("voiceReviewNote").textContent = showNote ? shownQuantity + selected.review_note : "";
@@ -662,14 +762,10 @@ function render() {
     get("original").append(image);
   }
   const draft = selected === phone && order?.source !== phone.source_id ? drafts[phone.source_id]
-    : order ?? drafts[selected.source_id] ?? (selected.live
-      ? {...selected, quantity:products.get(selected.sku)?.source_unit === selected.source_unit ? selected.quantity : ""}
-      : {});
-  if (!reviewDirty) {
-    get("sku").value = draft.sku ?? "";
-    get("quantity").value = draft.quantity === "" || draft.quantity == null ? "" : Number(draft.quantity);
+    : order ?? drafts[selected.source_id] ?? (selected.live ? liveDraft(selected) : {});
+  if (!reviewDirty || !lineRows().length) {
+    setLines(draftLines(draft));
     get("date").value = draft.date ?? "";
-    get("weight").value = draft.weight ?? "";
   }
   updateFields();
   renderStock();
@@ -721,7 +817,12 @@ function renderStock() {
   }));
 }
 get("stockCategory").addEventListener("change", renderStock);
-get("sku").addEventListener("change", updateFields);
+get("addLine").addEventListener("click", () => {
+  reviewDirty = true;
+  const row = addLineRow();
+  updateFields();
+  row.querySelector(".line-sku").focus();
+});
 get("review").addEventListener("input", () => {
   reviewDirty = true;
   updateAvailability();
@@ -744,32 +845,36 @@ async function save(data, message) {
 }
 get("review").addEventListener("submit", event => {
   event.preventDefault();
-  const product = products.get(get("sku").value);
-  const messages = {
-    orderCustomer: "請先選擇這筆需求對應的客戶。",
-    sku: "請先選擇商品與包裝規格，例如「高麗菜 · 5 kg／箱」。",
-    quantity: quantityProblem(product),
-    date: "請填寫有效的交貨日期（" + get("dateHint").textContent + "）。",
-    weight: "此商品需要實秤。請輸入這張訂單的總重量（kg），介於 0.001 到 999999，最多三位小數。"
+  const fail = (message, field) => {
+    feedback(message, true);
+    field.focus();
   };
-  for (const [id, message] of Object.entries(messages)) {
-    const field = get(id);
-    let valid = field.validity.valid;
-    if (id === "quantity") valid = !message;
-    if (!field.disabled && !valid) {
-      feedback(message, true);
-      field.focus();
-      return;
+  if (!get("orderCustomer").disabled && !get("orderCustomer").validity.valid) {
+    return fail("請先選擇這筆需求對應的客戶。", get("orderCustomer"));
+  }
+  const rows = lineRows();
+  for (const [index, row] of rows.entries()) {
+    const {sku, quantity, weight, product} = rowFields(row);
+    const label = rows.length > 1 ? "第 " + (index + 1) + " 項：" : "";
+    if (!product) return fail(label + "請先選擇商品與包裝規格，例如「高麗菜 · 5 kg／箱」。", sku);
+    const problem = quantityProblem(product, quantity.valueAsNumber);
+    if (problem) return fail(label + problem, quantity);
+    if (!weight.disabled && !weight.validity.valid) {
+      return fail(label + "此商品需要實秤。請輸入這個品項的總重量（kg），介於 0.001 到 999999，最多三位小數。", weight);
     }
+    const earlier = duplicateOf(rows, index);
+    if (earlier >= 0) return fail(label + "和第 " + (earlier + 1) + " 項是同一個商品，請合併成一列。", sku);
+    const shortage = stockProblem(product, row);
+    if (shortage) return fail(label + shortage, quantity);
   }
-  const shortage = stockProblem(product);
-  if (shortage) {
-    feedback(shortage, true);
-    get("quantity").focus();
-    return;
+  if (!get("date").validity.valid) {
+    return fail("請填寫有效的交貨日期（" + get("dateHint").textContent + "）。", get("date"));
   }
-  save({ action:"reserve", customer_id:get("orderCustomer").value, sku:get("sku").value, quantity:get("quantity").value,
-    weight:get("weight").value, date:get("date").value }, "已將預留寫入資料庫。");
+  save({action:"reserve", customer_id:get("orderCustomer").value, date:get("date").value,
+    lines:rows.map(row => {
+      const {sku, quantity, weight} = rowFields(row);
+      return {sku:sku.value, quantity:quantity.value, weight:weight.disabled ? "" : weight.value};
+    })}, "已將預留寫入資料庫。");
 });
 get("cancel").addEventListener("click", () => save({action:"cancel"}, "已取消訂單並釋放預留。"));
 function reloadStatus(message, error = false) {

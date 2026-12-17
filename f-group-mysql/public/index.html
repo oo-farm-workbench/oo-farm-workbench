@@ -8,8 +8,8 @@
 *{box-sizing:border-box}body{margin:0}header{background:#122d24;color:white;padding:18px max(5%,calc((100vw - 1220px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{font-size:19px}header span{color:#b9d3c1;font-size:13px}main{max-width:1220px;margin:auto;padding:34px 24px 50px}.intro{display:flex;align-items:end;justify-content:space-between;gap:16px}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:0}p{margin:5px 0 14px;color:#52665b}h2{font-size:18px;margin:0 0 15px}.grid{display:grid;grid-template-columns: minmax(235px,1fr) minmax(0,2.15fr);gap:18px;margin-top:20px}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}.queue{display:grid;gap:9px}.source{text-align:left;background:#f7faf6;color:#20392e;padding:12px;border:1px solid var(--line);border-radius:10px;width:100%}.source[aria-pressed=true]{border-color:#599375;background:#eaf5ed}.source small{display:block;color:#53695b}.source strong{display:block;margin-top:3px}.pill{display:inline-block;background:#e8f3e9;color:#23543c;border-radius:20px;padding:3px 10px;font-size:13px}.split{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.original{background:#f4f7f3;border-radius:9px;padding:12px;margin:10px 0 16px}.original img{display:block;max-width:100%;max-height:180px;margin-top:10px}.fields{display:grid;grid-template-columns:2fr 1fr 1.25fr;gap:10px}[hidden]{display:none!important}label{font-size:13px;color:#42594c;display:grid;gap:5px}input,select,button{font:inherit}select,input{width:100%;min-width:0;border:1px solid #cbd9cf;border-radius:8px;padding:8px;background:#fff;color:#17362a}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #609b79;outline-offset:2px}.btn{background:var(--green);color:white;border:1px solid transparent;border-radius:9px;padding:8px 13px;font-weight:650}.quiet{background:white;color:var(--green);border-color:#cddbd0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.feedback{min-height:23px;margin:10px 0 0;color:#245c44;font-size:14px}.error{color:#a02e23}.stock{margin-top:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:10px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:#52665b}td:nth-child(n+2),th:nth-child(n+2){text-align:right}tbody tr:last-child td{border-bottom:0}.caption{font-size:13px;color:#53695b;margin:0 0 10px}@media(max-width:740px){.grid{grid-template-columns:1fr}.queue{grid-template-columns:1fr 1fr}}@media(max-width:460px){main{padding:23px 12px}.card{padding:14px}.fields,.queue{grid-template-columns:1fr}.intro{align-items:start}}
 .scanner{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 16px;background:#f7faf6}.scanner summary{cursor:pointer;color:var(--green);font-weight:650}.scanner video{display:block;width:100%;max-height:260px;background:#122d24;border-radius:8px;margin-top:12px}.scanner input[type=file]{padding:5px}.scanner .fields{margin-top:10px;grid-template-columns:1fr 1fr}.scanner .actions{margin:10px 0}.scanner .caption{margin:7px 0 0}@media(max-width:460px){.scanner .fields{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="farm.css?v=autofill-1">
-<script src="seed.js" defer></script><script src="app.js?v=autofill-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=operator-select-1" defer></script><script src="receiving.js?v=operator-select-1" defer></script>
+<link rel="stylesheet" href="farm.css?v=multi-item-1">
+<script src="seed.js" defer></script><script src="app.js?v=multi-item-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=multi-item-1" defer></script><script src="receiving.js?v=operator-select-1" defer></script>
 <script src="fax-review.js?v=fax-ui-1" defer></script>
 <script src="fax.js?v=fax-ui-1" defer></script>
 </head>
@@ -140,11 +140,12 @@
 <div id="faxPendingOrderDetails" class="fax-order-details" hidden></div>
 <form id="review" novalidate>
 <label id="orderCustomerField" class="order-customer" hidden>訂購客戶<select id="orderCustomer" disabled required></select></label>
-<div class="fields">
-<label>商品與規格<select id="sku" required></select></label>
-<label><span id="quantityLabel">訂購數量</span><input id="quantity" type="number" min="0" max="999999" step="1" required aria-describedby="availHint"><span id="availHint" class="field-hint"></span></label>
+<fieldset class="order-lines"><legend>商品明細</legend>
+<ol id="orderLines" class="order-line-list"></ol>
+<button id="addLine" class="btn-link" type="button">＋ 新增品項</button>
+</fieldset>
+<div class="fields order-date">
 <label>交貨日期<input id="date" type="date" required aria-describedby="dateHint"><span id="dateHint" class="field-hint"></span></label>
-<label id="weightField" hidden>實秤重量（kg）<input id="weight" type="number" min="0.001" max="999999" step="0.001"></label>
 </div>
 <div class="actions"><button id="confirm" class="btn" aria-describedby="confirmHint">確認並預留</button><button id="cancel" class="btn quiet" type="button">取消訂單</button></div>
 <p id="confirmHint" class="disabled-hint" hidden></p></form>
@@ -194,25 +195,24 @@
 <h3>最近進貨紀錄</h3><ul class="shipping-history" id="receiptHistory"></ul>
 </section>
 <section class="card stock" id="shipping">
-<div class="step-head"><span class="step-no">3</span><div><h2>揀貨出貨</h2><p>選已預留的訂單，掃描貨品標籤，再填批次和實出數量。確認出貨後會扣除現有庫存並釋放該筆預留。</p></div></div>
+<div class="step-head"><span class="step-no">3</span><div><h2>揀貨出貨</h2><p>選已預留的訂單，每個品項都掃描貨品標籤、填批次和實出數量，整單一次出貨。確認出貨後會扣除現有庫存並釋放該筆預留。</p></div></div>
 <label>待出貨訂單<select id="shipOrder" aria-describedby="shipOrderHelp"></select></label>
 <p id="shipOrderHelp" class="caption">找不到訂單時，先到 <a href="#orders">訂單覆核</a> 確認並預留。</p>
 <div class="grid shipping-grid">
 <div class="original"><strong>訂單要求</strong><p id="shipExpected"></p><strong>照片辨識</strong><p id="shipScanned"></p><img id="shipPreview" alt="出貨佐證照片預覽" hidden></div>
 <form id="shipForm">
-<fieldset class="ship-scan"><legend>掃描商品條碼</legend>
+<fieldset class="ship-scan"><legend>出貨照片（整單一張）</legend>
 <label class="ship-photo">上傳標籤照片（PNG 或 JPEG，最大 2 MB）<input id="shipPhoto" type="file" accept="image/png,image/jpeg"></label>
+<p class="caption">照片上讀到的條碼會自動核對對應的品項；多品項訂單的其他品項，請在下方逐項掃描標籤。</p>
 <div class="actions"><button id="shipDemo" type="button" class="btn quiet" hidden>試掃這張訂單的範例標籤</button><button id="shipCamera" type="button" class="btn quiet">開啟相機</button><button id="shipCapture" type="button" class="btn quiet" hidden>拍照並讀取條碼</button></div>
 <video id="shipVideo" autoplay muted playsinline hidden aria-label="出貨相機預覽"></video>
 <details><summary>下載商品範例標籤</summary><ul id="shipSampleLinks" class="shipping-history"></ul></details>
 </fieldset>
+<ol id="shipLines" class="ship-lines" aria-label="出貨品項核對"></ol>
+<p id="shipLotHint" class="caption">批次請看實體標籤上的「批次」或 LOT，再手動填入。</p>
 <div class="fields">
-<label>批次編號<input id="shipLot" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" placeholder="請照商品標籤的「批次」填寫" aria-describedby="shipLotHint"></label>
-<label><span id="shipQtyLabel">實出數量</span><input id="shipQty" type="number" min="0.001" max="999999" step="0.001" required></label>
 <label>確認人<select id="shipOperator" required><option value="">請選擇</option><option>Alice</option><option>Ben</option><option>Chloe</option><option>David</option><option>Emma</option></select></label>
-<label id="shipWeightLabel" hidden>實秤重量（kg）<input id="shipWeight" type="number" min="0.001" max="999999" step="0.001"></label>
 </div>
-<p id="shipLotHint" class="caption"></p>
 <div class="actions"><button id="shipSubmit" class="btn" disabled aria-describedby="shipHint">確認出貨並扣帳</button></div>
 <p id="shipHint" class="disabled-hint" hidden></p>
 <p class="feedback" id="shipFeedback" role="status"></p>
