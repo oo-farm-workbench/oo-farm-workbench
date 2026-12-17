@@ -30,7 +30,7 @@ $payload=['action'=>'reserve','source'=>$order,'customer_id'=>'C01','sku'=>'SKU-
 $payload['quantity']=1;
 file_put_contents('/tmp/order-push-mode','fail');
 [$code,$state]=notifyRequest($payload);checkNotify($code===200,'推送失敗不影響預留成功');
-$n=orderNotifyState($db)[$order];checkNotify($n['status']==='failed'&&preg_match('/^\d{8}-\d{3,}$/',$n['public_number']),'失敗可見且編號持久化');
+$n=orderNotifyState($db)[$order];checkNotify($n['status']==='failed'&&preg_match('/^C01-\d{6}-\d{2,}$/',$n['public_number']),'失敗可見且編號持久化');
 file_put_contents('/tmp/order-push-mode','accepted');
 [$code]=notifyRequest(['action'=>'retry-order-notification','source'=>$order]);
 checkNotify($code===200&&orderNotifyState($db)[$order]['status']==='sent','409 已接受視為成功');
@@ -61,3 +61,16 @@ $payload['source']=$success;
 [$code]=notifyRequest($payload);
 checkNotify($code===200&&orderNotifyState($db)[$success]['status']==='sent','LINE 200 確認推送成功');
 $db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$success]);
+
+// Existing issued numbers must survive requeue; other customers have their own sequence.
+$db->prepare("UPDATE order_notifications SET public_number='20261216-099' WHERE source_id=?")->execute([$legacy]);
+$db->beginTransaction(); orderNotifyQueue($db,$legacy); $db->commit();
+checkNotify(orderNotifyState($db)[$legacy]['public_number']==='20261216-099','舊格式編號不因重試或重新預留而改號');
+$day=(new DateTimeImmutable('now',new DateTimeZone('Asia/Taipei')))->format('ymd');
+$seq=(int)substr($n['public_number'],strrpos($n['public_number'],'-')+1);
+checkNotify($nLegacy['public_number']==='C01-'.$day.'-'.str_pad((string)($seq+1),2,'0',STR_PAD_LEFT),'同客戶同日流水號遞增');
+$other=notifyWebhook('notify-other-customer','菠菜 1 箱');
+$payload['source']=$other; $payload['customer_id']='C70';
+[$code]=notifyRequest($payload);
+checkNotify($code===200&&orderNotifyState($db)[$other]['public_number']==='C70-'.$day.'-01','不同客戶每日獨立從01開始');
+$db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$other]);

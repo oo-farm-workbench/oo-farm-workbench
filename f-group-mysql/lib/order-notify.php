@@ -16,6 +16,10 @@ function orderNotifyReady(PDO $db, bool $create = false): bool {
         $db->exec('CREATE TABLE IF NOT EXISTS order_number_sequences (
  number_date CHAR(8) PRIMARY KEY, last_number INT NOT NULL
 ) ENGINE=InnoDB');
+        $db->exec('CREATE TABLE IF NOT EXISTS customer_order_number_sequences (
+ customer_id VARCHAR(24) NOT NULL, number_date CHAR(8) NOT NULL, last_number INT NOT NULL,
+ PRIMARY KEY (customer_id, number_date)
+) ENGINE=InnoDB');
         $db->exec('CREATE TABLE IF NOT EXISTS line_order_acknowledgements (
  source_id VARCHAR(64) PRIMARY KEY
 ) ENGINE=InnoDB');
@@ -63,10 +67,14 @@ function orderNotifyQueue(PDO $db, string $source): void {
     $q->execute([$source]);
     if ($q->fetchColumn()) return;
     $day=(new DateTimeImmutable('now', new DateTimeZone('Asia/Taipei')))->format('Ymd');
-    $db->prepare('INSERT INTO order_number_sequences VALUES (?, 1) ON DUPLICATE KEY UPDATE last_number=last_number+1')->execute([$day]);
-    $q=$db->prepare('SELECT last_number FROM order_number_sequences WHERE number_date=?');
-    $q->execute([$day]);
-    $number=$day . '-' . str_pad((string)$q->fetchColumn(), 3, '0', STR_PAD_LEFT);
+    $q=$db->prepare('SELECT customer_id FROM orders WHERE source_id=?');
+    $q->execute([$source]);
+    $customer=$q->fetchColumn();
+    if (!$customer) throw new RuntimeException('訂單缺少客戶代碼，無法產生編號。');
+    $db->prepare('INSERT INTO customer_order_number_sequences VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE last_number=last_number+1')->execute([$customer,$day]);
+    $q=$db->prepare('SELECT last_number FROM customer_order_number_sequences WHERE customer_id=? AND number_date=?');
+    $q->execute([$customer,$day]);
+    $number=$customer . '-' . substr($day,2) . '-' . str_pad((string)$q->fetchColumn(), 2, '0', STR_PAD_LEFT);
     $hex=bin2hex(random_bytes(16));
     $uuid=substr($hex,0,8).'-'.substr($hex,8,4).'-4'.substr($hex,13,3).'-8'.substr($hex,17,3).'-'.substr($hex,20);
     $db->prepare('INSERT INTO order_notifications (source_id, public_number, retry_key) VALUES (?, ?, ?)')->execute([$source,$number,$uuid]);
