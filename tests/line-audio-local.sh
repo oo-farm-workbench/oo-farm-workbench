@@ -61,3 +61,5 @@ docker exec "$tag-app" php /tests/fax-order-flow.php
 docker exec "$tag-app" php /tests/inbox-dismiss.php
 # LINE 帳號自動對應客戶：加好友綁定、工作台記住、改對應／解除綁定
 docker exec "$tag-app" php /tests/line-customer-links.php
+# 群發邀請既有好友綁定客戶：broadcast、10 分鐘防重複、錯誤翻譯、7 天內精準店名綁定
+docker exec "$tag-app" php /tests/line-broadcast.php

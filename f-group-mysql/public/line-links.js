@@ -1,13 +1,18 @@
 // LINE 帳號 ↔ 客戶對應（api.php action=line_link／line_unlink，資料見 lib/line-customer.php）。
 // 1. 覆核區：LINE／LINE 語音的單依綁定自動帶入客戶時顯示提示；選了和綁定不同的客戶時，提供「更新這個 LINE 帳號的對應客戶」。
 // 2. 接單待辦下方的「LINE 帳號綁定」：列出已綁定／待人工確認的帳號，可改對應客戶或解除綁定。
+// 3. 「群發邀請綁定」：用 LINE broadcast 請既有好友回覆店名（api.php action=line_broadcast_invite，lib/line-broadcast.php）。
 let lineLinks = [];
 let lineLinkPending = [];
 let lineLinkCustomers = [];
 let lineLinkSelected = null;
 let lineLinkOrder = null;
 let lineLinkSaving = false;
-const LINE_LINK_SOURCES = {follow:"客戶加好友綁定", workbench:"工作台記住"};
+let lineBroadcast = null;
+let lineLineReady = false;
+let lineBroadcastSending = false;
+const LINE_LINK_SOURCES = {follow:"客戶加好友綁定", workbench:"工作台記住", broadcast:"群發邀請綁定"};
+const LINE_BROADCAST_STATUS = {sent:"已送出", sending:"送出中", failed:"失敗"};
 const lineCustomerName = id => {
   const customer = lineLinkCustomers.find(item => item.customer_id === id);
   return customer ? customer.display_name + " · " + id : id;
@@ -72,7 +77,7 @@ function renderLineLinks() {
   const box = get("lineLinkBox");
   if (!box) return;
   const manual = lineLinkPending.filter(item => item.status === "manual");
-  box.hidden = lineLinks.length === 0 && lineLinkPending.length === 0;
+  box.hidden = lineLinks.length === 0 && lineLinkPending.length === 0 && !lineLineReady && !lineBroadcast?.last;
   get("lineLinkSummary").textContent = "🔗 LINE 帳號綁定 " + lineLinks.length + " 個"
     + (manual.length ? "（" + manual.length + " 個待人工確認）" : "");
   const pendingRows = lineLinkPending.map(item => lineLinkRow(item.sender_code,
@@ -132,12 +137,69 @@ function renderLineLinkHint() {
   hint.replaceChildren(text, ...(update ? [update] : []));
 }
 
+// 「群發邀請綁定」：顯示上次群發時間與狀態；送出前提醒會發給所有好友、用掉訊息額度、無法收回。
+const lineBroadcastTime = value => String(value ?? "").slice(5, 16).replace("-", "/");
+
+function renderLineBroadcast() {
+  const box = get("lineBroadcast");
+  if (!box || !lineBroadcast) return;
+  const last = lineBroadcast.last;
+  const status = get("lineBroadcastLast");
+  status.classList.toggle("line-broadcast-failed", last?.status === "failed");
+  if (!last) {
+    status.textContent = "尚未群發過。已加好友但還沒綁定的客戶，可以群發請他們回覆店名。";
+  } else {
+    let text = "上次群發：" + lineBroadcastTime(last.sent_at) + " · " + (LINE_BROADCAST_STATUS[last.status] ?? last.status);
+    if (last.status === "sent" && last.bind_until) {
+      text += last.bind_open
+        ? "（" + lineBroadcastTime(last.bind_until) + " 前回覆完整店名或代碼會自動綁定）"
+        : "（自動綁定期限已過）";
+    }
+    if (last.status === "failed" && last.error) text += "：" + last.error;
+    status.textContent = text;
+  }
+  const open = get("lineBroadcastOpen");
+  open.disabled = lineBroadcastSending || !lineBroadcast.ready;
+  open.title = lineBroadcast.ready ? "" : "伺服器尚未設定 LINE Channel access token，無法群發。";
+  get("lineBroadcastSend").disabled = lineBroadcastSending;
+  get("lineBroadcastSend").textContent = lineBroadcastSending ? "送出中…" : "送出群發";
+  get("lineBroadcastNote").textContent = "送出後 " + lineBroadcast.bind_days + " 天內，還沒綁定的好友回覆完整店名或客戶代碼會自動綁定並收到確認；"
+    + "其他訊息（例如訂單）照常進接單待辦。" + lineBroadcast.cooldown_minutes + " 分鐘內不能重複群發。";
+}
+
+async function sendLineBroadcast() {
+  if (lineBroadcastSending) return;
+  const field = get("lineBroadcastText");
+  const message = field.value.trim();
+  if (!message) { feedback("請輸入要群發的訊息。", true); field.focus(); return; }
+  if (!window.confirm("確定要群發這則訊息？\n\n"
+    + "・會發給這個 LINE 官方帳號的「所有好友」（包含已綁定的客戶）\n"
+    + "・會用掉 LINE 訊息額度（每位好友算一則）\n"
+    + "・送出後無法收回\n\n" + message)) return;
+  lineBroadcastSending = true;
+  renderLineBroadcast();
+  try {
+    await request({action:"line_broadcast_invite", message});
+    get("lineBroadcastForm").hidden = true;
+    feedback("已群發邀請綁定訊息。客戶回覆店名後會自動綁定。");
+  } catch (error) {
+    feedback(error.message, true);
+    request().catch(() => {}); // 重新讀取，顯示這次失敗的紀錄
+  } finally {
+    lineBroadcastSending = false;
+    renderLineBroadcast();
+  }
+}
+
 document.addEventListener("farm:state", ({detail}) => {
   lineLinks = detail.line_links ?? [];
   lineLinkPending = detail.line_link_pending ?? [];
   lineLinkCustomers = detail.customers ?? [];
+  lineBroadcast = detail.line_broadcast ?? null;
+  lineLineReady = Boolean(detail.line_ready);
   renderLineLinks();
   renderLineLinkHint();
+  renderLineBroadcast();
 });
 document.addEventListener("farm:render", ({detail}) => {
   lineLinkSelected = detail.selected;
@@ -146,4 +208,15 @@ document.addEventListener("farm:render", ({detail}) => {
 });
 document.addEventListener("DOMContentLoaded", () => {
   get("orderCustomer").addEventListener("change", renderLineLinkHint);
+  get("lineBroadcastOpen")?.addEventListener("click", () => {
+    const form = get("lineBroadcastForm");
+    form.hidden = !form.hidden;
+    if (!form.hidden) {
+      const field = get("lineBroadcastText");
+      if (!field.value.trim()) field.value = lineBroadcast?.default_message ?? "";
+      field.focus();
+    }
+  });
+  get("lineBroadcastCancel")?.addEventListener("click", () => { get("lineBroadcastForm").hidden = true; });
+  get("lineBroadcastSend")?.addEventListener("click", sendLineBroadcast);
 });

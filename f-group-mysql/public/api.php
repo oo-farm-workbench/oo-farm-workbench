@@ -163,6 +163,7 @@ function state(PDO $db): array {
         'line_audio_jobs' => $lineAudioJobs,
         'line_file_jobs' => $lineFileJobs,
         'line_links' => $lineLinks['links'], 'line_link_pending' => $lineLinks['pending'],
+        'line_broadcast' => lineBroadcastState($db),
         'dismissed_demo' => demoDismissed($db),
         'trash' => array_merge(inboxTrash($db, $dismissReady), demoTrash($db)),
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
@@ -415,6 +416,12 @@ try {
         $snapshot = state($db);
         $db->commit();
         echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if (($input['action'] ?? '') === 'line_broadcast_invite') {
+        // 「群發邀請綁定」：用 LINE broadcast 發給所有好友（lib/line-broadcast.php；建表、10 分鐘防重複、錯誤翻譯）。
+        lineBroadcastSend($db, is_string($input['message'] ?? null) ? $input['message'] : '');
+        echo json_encode(state($db), JSON_THROW_ON_ERROR);
         exit;
     }
     if (in_array($input['action'] ?? '', ['line_link', 'line_unlink'], true)) {

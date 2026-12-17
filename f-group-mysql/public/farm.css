@@ -106,6 +106,15 @@
 .line-link-actions select { max-width: 13em; }
 .line-link-hint { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: -4px 0 10px; color: #7a4d0b; }
 .line-link-hint[hidden] { display: none; }
+/* 群發邀請綁定（line-links.js） */
+.line-broadcast { margin: 8px 0 0; padding: 10px; border: 1px solid #e3d9c2; border-radius: 10px; background: #fffdf6; display: grid; gap: 8px; }
+.line-broadcast-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
+.line-broadcast-head .caption { margin: 0; flex: 1; min-width: 12em; }
+.line-broadcast-form { display: grid; gap: 6px; }
+.line-broadcast-form[hidden] { display: none; }
+.line-broadcast-form textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.line-broadcast-form .caption { margin: 0; }
+.line-broadcast-failed { color: #a33a1f; }
 .line-link-hint .btn { padding: 4px 10px; font-size: 13px; }
 .order-customer { margin-bottom: 10px; }
 #original { white-space: pre-wrap; overflow-wrap: anywhere; }

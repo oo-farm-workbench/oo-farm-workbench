@@ -5,7 +5,9 @@ declare(strict_types=1);
 // 兩種綁定來源：
 //   follow     客戶加好友後回覆店名或客戶代碼，webhook 精準對到唯一客戶就綁定
 //   workbench  工作台確認並預留 LINE／LINE 語音的單時記住，或在「LINE 帳號綁定」區塊手動指定
+//   broadcast  工作台「群發邀請綁定」後 7 天內，尚未綁定的好友回覆完整店名或代碼（lib/line-broadcast.php）
 require_once __DIR__ . '/fax-master-match.php';
+require_once __DIR__ . '/line-broadcast.php';
 
 const LINE_CUSTOMER_MAX_ATTEMPTS = 2;
 // 等待回覆店名的期限：超過就不再攔截訊息，避免很久以後傳來的訂單被當成店名。
@@ -29,7 +31,7 @@ function lineCustomerTablesReady(PDO $db, bool $create = false): bool {
     if (!in_array('line_customer_links', $existing, true)) {
         $columns = "sender_code CHAR(12) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
             customer_id VARCHAR(24) NOT NULL,
-            source ENUM('follow','workbench') NOT NULL,
+            source ENUM('follow','workbench','broadcast') NOT NULL,
             bind_message_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
             confirmed_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -129,8 +131,11 @@ function lineCustomerWebhook(PDO $db, array $events): array {
     $intercepted = [];
     $replies = [];
     $hasFollow = (bool)array_filter($events, fn($e) => $e['type'] === 'follow');
-    // 只有 follow 才建表；還沒有表代表沒有人在等待，文字訊息照常處理。
-    if (!lineCustomerTablesReady($db, $hasFollow)) return ['intercepted' => [], 'replies' => []];
+    // 群發邀請後的綁定期限內：尚未綁定的好友回覆完整店名／代碼也能綁定（source = 'broadcast'）。
+    $broadcastOpen = array_filter($events, fn($e) => $e['type'] === 'text') && lineBroadcastWindowOpen($db);
+    // 只有 follow 或群發期限內才建表；還沒有表代表沒有人在等待，文字訊息照常處理。
+    if (!lineCustomerTablesReady($db, $hasFollow || $broadcastOpen)) return ['intercepted' => [], 'replies' => []];
+    if ($broadcastOpen) lineCustomerSourceUpgrade($db);
     $customers = null;
     $loadCustomers = function () use ($db, &$customers): array {
         return $customers ??= $db->query("SELECT customer_id, display_name FROM customers ORDER BY customer_id")->fetchAll();
@@ -170,6 +175,19 @@ function lineCustomerWebhook(PDO $db, array $events): array {
         if (!$pending || $pending['status'] !== 'waiting') {
             $link = $pending ? false : lineCustomerFindLink($db, $sender);
             if ($link && $link['bind_message_id'] === $event['message_id']) $intercepted[] = $event['message_id'];
+            // 群發邀請後：沒有綁定、也不在等待／待人工確認的人，整句精準對到唯一客戶才綁定；
+            // 其他訊息（訂單、部分店名）照常進接單待辦，不回覆、不計失敗。已綁定的人不改綁。
+            if (!$pending && !$link && $broadcastOpen) {
+                $customer = lineBroadcastMatch((string)$event['text'], $loadCustomers());
+                if ($customer) {
+                    $bind = $db->prepare("INSERT IGNORE INTO line_customer_links (sender_code, customer_id, source, bind_message_id, confirmed_at)
+                        VALUES (?, ?, 'broadcast', ?, NOW())");
+                    $bind->execute([$sender, $customer['customer_id'], $event['message_id']]);
+                    if (!$bind->rowCount()) continue; // 同時有人在工作台綁好了：不改綁，照常進待辦。
+                    $intercepted[] = $event['message_id'];
+                    $replies[] = [$event['reply_token'], '已綁定：' . lineCustomerLabel($customer) . '。之後直接傳訂單即可。'];
+                }
+            }
             continue;
         }
         if ($pending['expired']) {
