@@ -3,7 +3,7 @@
   "note": "tests/fixtures/fax 五張模擬餐廳傳真的內容（人工抄錄，非 AI 辨識結果）。suggested_customer_id 是模糊候選第一名，實際仍由人工確認。",
   "orders": [
     {
-      "fixture": "fax-heri.pdf",
+      "fixture": "禾日小館_2026-12-10.pdf",
       "customer_name": "禾日小館",
       "suggested_customer_id": "C01",
       "order_date": "2026-12-10",
@@ -26,7 +26,7 @@
       ]
     },
     {
-      "fixture": "fax-qinghe.pdf",
+      "fixture": "青禾廚房_2026-12-11.pdf",
       "customer_name": "青禾廚房",
       "suggested_customer_id": "C03",
       "order_date": "2026-12-11",
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "fixture": "fax-mumian.pdf",
+      "fixture": "木棉食堂_2026-12-12.pdf",
       "customer_name": "木棉食堂",
       "suggested_customer_id": "C04",
       "order_date": "2026-12-12",
@@ -79,7 +79,7 @@
       ]
     },
     {
-      "fixture": "fax-xiaoqiu.pdf",
+      "fixture": "小丘餐桌_2026-12-13.pdf",
       "customer_name": "小丘餐桌",
       "suggested_customer_id": "C08",
       "order_date": "2026-12-13",
@@ -109,7 +109,7 @@
       ]
     },
     {
-      "fixture": "fax-daoxiang.pdf",
+      "fixture": "稻香便當_2026-12-14.pdf",
       "customer_name": "稻香便當",
       "suggested_customer_id": "C17",
       "order_date": "2026-12-14",
