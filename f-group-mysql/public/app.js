@@ -13,6 +13,9 @@ const drafts = {
 const docId = source => source === phone ? line.source_id : source.source_id;
 const orders = new Map();
 let liveSources = [];
+// 已從待辦刪除的示範單（伺服器 demo_dismissed 表）。
+let dismissedDemo = new Set();
+const demoSources = () => inbox.sources.filter(source => !dismissedDemo.has(source.source_id));
 let customers = master.customers;
 let selected = line;
 let faxPendingOrders = [];
@@ -93,6 +96,11 @@ function loadState(state) {
   faxPendingOrders = state.fax_pending_orders ?? [];
   faxReservedOrders = state.fax_reserved_orders ?? [];
   if (!shownFaxOrders().some(order => order.order_id === selectedFaxOrderId)) selectedFaxOrderId = null;
+  dismissedDemo = new Set(state.dismissed_demo ?? []);
+  if (!selected.live && dismissedDemo.has(selected.source_id)) {
+    reviewDirty = false;
+    selected = demoSources()[0] ?? selected;
+  }
   liveSources = [
     ...(state.line_sources ?? []).map(source => ({...source, channel:"LINE", live:true})),
     ...(state.phone_sources ?? []).map(source => ({...source, channel:"PHONE", live:true})),
@@ -100,7 +108,7 @@ function loadState(state) {
   if (selected.live) {
     const refreshedSource = liveSources.find(source => source.source_id === selected.source_id);
     if (!refreshedSource) reviewDirty = false;
-    selected = refreshedSource ?? line;
+    selected = refreshedSource ?? demoSources()[0] ?? line;
   }
   customers = nextCustomers;
   if (customerOptionsChanged) {
@@ -138,7 +146,7 @@ function loadState(state) {
   if (firstLoad) {
     // 第一次開啟時直接選第一筆待覆核來源，不要停在已出貨的單。
     firstLoad = false;
-    selected = [...liveSources, ...inbox.sources].find(source => statusOf(source) === "pending") ?? selected;
+    selected = [...liveSources, ...demoSources()].find(source => statusOf(source) === "pending") ?? selected;
   }
   render();
   document.dispatchEvent(new CustomEvent("farm:state", {detail:state}));
@@ -504,7 +512,6 @@ async function dismissSource(source) {
 
 function pendingSourceItem(source) {
   const button = sourceButton(source);
-  if (!source.live) return button;
   const label = (source.raw_text ?? source.source_id).slice(0, 30);
   return withDelete(button, label, () => dismissSource(source));
 }
@@ -515,7 +522,7 @@ function renderQueues() {
   }));
   const shipped = [];
   const reserved = new Map();
-  for (const source of [...liveSources, ...inbox.sources]) {
+  for (const source of [...liveSources, ...demoSources()]) {
     const id = docId(source);
     const status = orders.get(id)?.status;
     if (status === "reserved") {
@@ -629,7 +636,7 @@ function stockLevel(product) {
   return available < unit ? "out" : available < unit * 3 ? "low" : "ok";
 }
 function renderSummary() {
-  const sources = [...liveSources, ...inbox.sources];
+  const sources = [...liveSources, ...demoSources()];
   get("sumPending").textContent = sources.filter(source => ["pending", "cancelled"].includes(statusOf(source))).length + faxPendingOrders.length;
   const reserved = [...orders.values()].filter(order => order.status === "reserved");
   get("sumReserved").textContent = reserved.length + faxReservedOrders.length;

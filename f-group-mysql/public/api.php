@@ -18,6 +18,20 @@ function inboxDismissReady(PDO $db, bool $create = false): bool {
     return $ready;
 }
 
+// 示範單（SRC-DEMO-*）是寫死在 seed.js 的資料，刪除時記在這張表，前端依清單隱藏。
+function demoDismissed(PDO $db, bool $create = false): array {
+    if ($create) {
+        $db->exec("CREATE TABLE IF NOT EXISTS demo_dismissed (
+            source_id VARCHAR(40) CHARACTER SET ascii PRIMARY KEY,
+            dismissed_at DATETIME NOT NULL
+        ) ENGINE=InnoDB");
+    } elseif (!$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE()
+            AND table_name = 'demo_dismissed'")->fetchColumn()) {
+        return [];
+    }
+    return $db->query("SELECT source_id FROM demo_dismissed ORDER BY source_id")->fetchAll(PDO::FETCH_COLUMN);
+}
+
 function state(PDO $db): array {
     $dismissReady = inboxDismissReady($db);
     $products = $db->query("SELECT p.sku_id, p.name, p.category, p.specification AS spec,
@@ -99,6 +113,7 @@ function state(PDO $db): array {
         'customers' => $customers, 'line_sources' => $lineSources, 'phone_sources' => $phoneSources,
         'line_audio_jobs' => $lineAudioJobs,
         'line_file_jobs' => $lineFileJobs,
+        'dismissed_demo' => demoDismissed($db),
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
 }
 
@@ -287,7 +302,25 @@ try {
         $source = $input['source'] ?? '';
         $isLine = is_string($source) && preg_match('/^SRC-LINE-[a-f0-9]{26}$/D', $source);
         $isPhone = is_string($source) && preg_match('/^SRC-PHONE-[a-f0-9]{24}$/D', $source);
-        if (!$isLine && !$isPhone) throw new DomainException('這筆待辦不能刪除（示範資料或傳真請用各自的取消功能）。');
+        $isDemo = is_string($source) && preg_match('/^SRC-DEMO-0[1-5]$/D', $source);
+        if ($isDemo) {
+            demoDismissed($db, true);
+            $db->beginTransaction();
+            // 電話改單（DEMO-02）沒有自己的訂單，直接刪；其他示範單已預留／出貨就擋。
+            if ($source !== 'SRC-DEMO-02') {
+                $status = $db->prepare("SELECT status FROM orders WHERE order_id = ? FOR UPDATE");
+                $status->execute(['ORD-' . $source]);
+                $status = $status->fetchColumn();
+                if ($status === 'reserved') throw new DomainException('這筆訂單已預留庫存，不能直接刪除。請先按「取消訂單」釋放預留，再刪除。');
+                if ($status === 'shipped') throw new DomainException('這筆訂單已出貨，不能刪除。');
+            }
+            $db->prepare("INSERT IGNORE INTO demo_dismissed (source_id, dismissed_at) VALUES (?, NOW())")->execute([$source]);
+            $snapshot = state($db);
+            $db->commit();
+            echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+            exit;
+        }
+        if (!$isLine && !$isPhone) throw new DomainException('這筆待辦不能刪除（傳真請用傳真訂單的取消功能）。');
         inboxDismissReady($db, true);
         $db->beginTransaction();
         $table = $isLine ? 'line_inbox' : 'phone_inbox';

@@ -48,8 +48,21 @@ expectDismiss($code === 200, '重複刪除同一筆不報錯');
 expectDismiss($code === 200 && !in_array($phone, $ids($state), true), '刪除電話待辦');
 [$code, $error] = dismissPost(['action' => 'dismiss', 'source' => $reserved]);
 expectDismiss($code === 422 && str_contains($error['error'] ?? '', '已預留'), '已預留的訂單不能刪');
-[$code] = dismissPost(['action' => 'dismiss', 'source' => 'SRC-DEMO-01']);
-expectDismiss($code === 422, '示範資料不能刪');
+$db->exec("DROP TABLE IF EXISTS demo_dismissed");
+[$code, $state] = dismissPost(['action' => 'dismiss', 'source' => 'SRC-DEMO-05']);
+expectDismiss($code === 200 && in_array('SRC-DEMO-05', $state['dismissed_demo'] ?? [], true), '刪除示範單（自動建 demo_dismissed）');
+[$code, $state] = dismissPost(['action' => 'dismiss', 'source' => 'SRC-DEMO-02']);
+expectDismiss($code === 200 && in_array('SRC-DEMO-02', $state['dismissed_demo'] ?? [], true), '刪除電話改單示範');
+$db->prepare("INSERT INTO orders (order_id, source_id, customer_id, channel, received_date, status, delivery_date)
+    VALUES ('ORD-SRC-DEMO-04', 'SRC-DEMO-04', ?, 'LINE', '2026-11-30', 'reserved', '2026-12-01')
+    ON DUPLICATE KEY UPDATE status = 'reserved'")->execute([$customer]);
+[$code] = dismissPost(['action' => 'dismiss', 'source' => 'SRC-DEMO-04']);
+expectDismiss($code === 422, '已預留的示範單不能刪');
+$db->exec("DELETE FROM order_lines WHERE order_id = 'ORD-SRC-DEMO-04'");
+$db->exec("DELETE FROM orders WHERE order_id = 'ORD-SRC-DEMO-04'");
+$db->exec("DELETE FROM demo_dismissed");
+[$code] = dismissPost(['action' => 'dismiss', 'source' => 'SRC-DEMO-99']);
+expectDismiss($code === 422, '不存在的來源不能刪');
 $row = $db->prepare("SELECT raw_text, dismissed_at FROM line_inbox WHERE source_id = ?");
 $row->execute([$line]);
 $row = $row->fetch();
