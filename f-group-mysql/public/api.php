@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/workbench-bootstrap.php';
+require_once __DIR__ . '/voice-order-fields.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -78,6 +79,31 @@ function state(PDO $db): array {
         FROM phone_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
         " . ($dismissReady ? "WHERE i.dismissed_at IS NULL" : "") . "
         ORDER BY i.received_at DESC, i.source_id DESC LIMIT 100")->fetchAll();
+    // LINE 文字訊息沒有存擷取結果，這裡用和語音同一套規則即時擷取；語音草稿缺的欄位也用新規則補。
+    $orderFill = function (array $source, string $text, string $date) use ($customers, $products): array {
+        $fields = extractVoiceOrder($text, new DateTimeImmutable($date), $customers,
+            array_map(fn($p) => ['sku_id' => $p['sku_id'], 'name' => $p['name'], 'source_unit' => $p['source_unit'],
+                'conversion_mode' => $p['mode'], 'kg_per_unit' => $p['factor']], $products));
+        $source['customer_id'] ??= $fields['customer_id'];
+        if (empty($source['sku'])) {
+            $source['sku'] = $fields['sku_id'];
+            $source['quantity'] = $fields['quantity'];
+            $source['source_unit'] = $fields['source_unit'];
+            $source['weight'] = $fields['weight_kg'];
+            $source['review_note'] = $fields['review_note'];
+        }
+        $source['date'] ??= $fields['delivery_date'];
+        return $source;
+    };
+    foreach ($lineSources as &$lineSource) {
+        $lineSource = $orderFill($lineSource + ['sku' => null, 'date' => null], (string)$lineSource['raw_text'],
+            substr($lineSource['received_at'], 0, 10));
+    }
+    unset($lineSource);
+    foreach ($phoneSources as &$phoneSource) {
+        $phoneSource = $orderFill($phoneSource, (string)$phoneSource['raw_text'], (string)$phoneSource['call_date']);
+    }
+    unset($phoneSource);
     // LINE 語音轉成的草稿也放在 phone_inbox；這裡補上來源與處理中／失敗的語音。
     $lineAudioJobs = [];
     if ($db->query("SELECT 1 FROM information_schema.tables

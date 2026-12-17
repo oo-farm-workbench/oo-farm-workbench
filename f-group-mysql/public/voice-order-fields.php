@@ -85,6 +85,8 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
         '两'=>'兩','号'=>'號','后'=>'後','点'=>'點','装'=>'裝','单'=>'單','丽'=>'麗','萝'=>'蘿','卜'=>'蔔',
         '蒸饭'=>'蒸飯','雾'=>'霧','马铃薯'=>'馬鈴薯','凤梨'=>'鳳梨','芦花'=>'蘆花','黄瓜'=>'黃瓜',
         '龙果'=>'龍果','青葱'=>'青蔥','柠檬'=>'檸檬','包心菜'=>'高麗菜',
+        // 語音辨識常見的高麗菜誤字
+        '搞理菜'=>'高麗菜','高利菜'=>'高麗菜','高力菜'=>'高麗菜','告麗菜'=>'高麗菜','高丽菜'=>'高麗菜',
     ]);
     $customerIds = [];
     $customerText = preg_replace_callback('/(?<![A-Za-z0-9])C\s*([零〇一二兩三四五六七八九十百千]+)/iu',
@@ -103,6 +105,20 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
     $kg = '(?:kg|公斤)';
     $scalePattern = '/每\s*(箱|袋)\s*(' . $number . ')\s*' . $kg
         . '|(' . $number . ')\s*' . $kg . '\s*(?:[／\/]\s*(箱|袋)|裝)/iu';
+    // 「一箱高麗菜3kg」「高麗菜五公斤」：只提到一個品名、一個公斤數，且剛好是該品名某個包裝規格時，當成包裝規格。
+    if (!preg_match($scalePattern, $text)) {
+        $namedFixed = array_values(array_filter($products, fn($p) => str_contains($text, $p['name'])
+            && $p['conversion_mode'] === 'fixed' && (float)$p['kg_per_unit'] > 0));
+        $kgPattern = '/(' . $number . ')\s*' . $kg . '(?!\s*(?:裝|[／\/]))/iu';
+        if (count(array_unique(array_column($namedFixed, 'name'))) === 1
+                && preg_match_all($kgPattern, $text, $looseKg) === 1) {
+            $kgValue = voiceNumber($looseKg[1][0]);
+            $sizes = array_map(fn($p) => (float)$p['kg_per_unit'], $namedFixed);
+            if ($kgValue !== null && in_array($kgValue, $sizes, true)) {
+                $text = preg_replace($kgPattern, '$0裝', $text, 1);
+            }
+        }
+    }
     preg_match_all($scalePattern, $text, $scales, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
     $specKg = count($scales) === 1 ? voiceNumber($scales[0][2] ?? $scales[0][3]) : null;
     $specUnit = count($scales) === 1 ? ($scales[0][1] ?? $scales[0][4]) : null;

@@ -647,10 +647,11 @@ function render() {
     player.dataset.src = audioUrl;
     if (audioUrl) player.src = audioUrl; else player.removeAttribute("src");
   }
-  const shownQuantity = isAudio && selected.quantity && selected.source_unit
+  const shownQuantity = selected.live && selected.quantity && selected.source_unit
     ? "辨識的數量：" + Number(selected.quantity) + " " + selected.source_unit + "。 " : "";
-  get("voiceReviewNote").hidden = !isAudio;
-  get("voiceReviewNote").textContent = isAudio ? shownQuantity + selected.review_note : "";
+  const showNote = selected.live && !!selected.review_note && status === "pending";
+  get("voiceReviewNote").hidden = !showNote;
+  get("voiceReviewNote").textContent = showNote ? shownQuantity + selected.review_note : "";
   get("orderCustomerField").hidden = !selected.live;
   get("orderCustomer").disabled = !selected.live || !!selected.unsent_at || order?.status === "shipped";
   if (!reviewDirty) get("orderCustomer").value = selected.customer_id ?? "";
@@ -661,7 +662,7 @@ function render() {
     get("original").append(image);
   }
   const draft = selected === phone && order?.source !== phone.source_id ? drafts[phone.source_id]
-    : order ?? drafts[selected.source_id] ?? (isAudio
+    : order ?? drafts[selected.source_id] ?? (selected.live
       ? {...selected, quantity:products.get(selected.sku)?.source_unit === selected.source_unit ? selected.quantity : ""}
       : {});
   if (!reviewDirty) {
