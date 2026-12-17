@@ -94,6 +94,12 @@
 }
 .queue-delete:hover { background: #fde6dc; }
 .queue-delete:disabled { opacity: .5; cursor: default; }
+.trash-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.trash-item { display: flex; gap: 8px; align-items: center; padding: 10px; border: 1px dashed #d8cdb4; border-radius: 10px; background: #faf7ee; }
+.trash-item > div { flex: 1; min-width: 0; }
+.trash-item small { display: block; color: #6b6b5a; }
+.trash-item strong { display: block; margin-top: 2px; color: #5b5b4c; overflow-wrap: anywhere; font-weight: 600; }
+.trash-restore { flex: none; padding: 6px 12px; }
 .order-customer { margin-bottom: 10px; }
 #original { white-space: pre-wrap; overflow-wrap: anywhere; }
 .reserved-orders { margin-top: 18px; }

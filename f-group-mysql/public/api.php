@@ -32,6 +32,22 @@ function demoDismissed(PDO $db, bool $create = false): array {
     return $db->query("SELECT source_id FROM demo_dismissed ORDER BY source_id")->fetchAll(PDO::FETCH_COLUMN);
 }
 
+// 垃圾桶：被刪除的 LINE／電話來源（示範單由前端依 dismissed_demo 顯示）。
+function inboxTrash(PDO $db, bool $dismissReady): array {
+    if (!$dismissReady) return [];
+    return $db->query("SELECT * FROM (
+            SELECT source_id, 'LINE' AS channel, raw_text, received_at, dismissed_at FROM line_inbox WHERE dismissed_at IS NOT NULL
+            UNION ALL
+            SELECT source_id, 'PHONE' AS channel, raw_text, received_at, dismissed_at FROM phone_inbox WHERE dismissed_at IS NOT NULL
+        ) t ORDER BY dismissed_at DESC, source_id LIMIT 100")->fetchAll();
+}
+
+function demoTrash(PDO $db): array {
+    if (!$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE()
+            AND table_name = 'demo_dismissed'")->fetchColumn()) return [];
+    return $db->query("SELECT source_id, dismissed_at FROM demo_dismissed ORDER BY dismissed_at DESC")->fetchAll();
+}
+
 function state(PDO $db): array {
     $dismissReady = inboxDismissReady($db);
     $products = $db->query("SELECT p.sku_id, p.name, p.category, p.specification AS spec,
@@ -114,6 +130,7 @@ function state(PDO $db): array {
         'line_audio_jobs' => $lineAudioJobs,
         'line_file_jobs' => $lineFileJobs,
         'dismissed_demo' => demoDismissed($db),
+        'trash' => array_merge(inboxTrash($db, $dismissReady), demoTrash($db)),
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
 }
 
@@ -292,6 +309,31 @@ try {
         $db->beginTransaction();
         lockWorkbenchInventory($db);
         postReceipt($db, $input);
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if (($input['action'] ?? '') === 'restore') {
+        // 垃圾桶「復原」：清掉刪除標記，回到接單待辦。
+        $source = $input['source'] ?? '';
+        $db->beginTransaction();
+        if (is_string($source) && preg_match('/^SRC-DEMO-0[1-5]$/D', $source)) {
+            demoDismissed($db);
+            $done = $db->prepare("DELETE FROM demo_dismissed WHERE source_id = ?");
+        } elseif (is_string($source) && preg_match('/^SRC-LINE-[a-f0-9]{26}$/D', $source)) {
+            $done = $db->prepare("UPDATE line_inbox SET dismissed_at = NULL WHERE source_id = ? AND dismissed_at IS NOT NULL");
+        } elseif (is_string($source) && preg_match('/^SRC-PHONE-[a-f0-9]{24}$/D', $source)) {
+            $done = $db->prepare("UPDATE phone_inbox SET dismissed_at = NULL WHERE source_id = ? AND dismissed_at IS NOT NULL");
+        } else {
+            throw new DomainException('找不到要復原的訂單。請重新讀取。');
+        }
+        try {
+            $done->execute([$source]);
+        } catch (PDOException $e) {
+            throw new DomainException('垃圾桶裡沒有這筆訂單。請重新讀取。');
+        }
+        if (!$done->rowCount()) throw new DomainException('垃圾桶裡沒有這筆訂單，可能已經復原了。請重新讀取。');
         $snapshot = state($db);
         $db->commit();
         echo json_encode($snapshot, JSON_THROW_ON_ERROR);

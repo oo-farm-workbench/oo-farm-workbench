@@ -15,6 +15,7 @@ const orders = new Map();
 let liveSources = [];
 // 已從待辦刪除的示範單（伺服器 demo_dismissed 表）。
 let dismissedDemo = new Set();
+let trash = [];
 const demoSources = () => inbox.sources.filter(source => !dismissedDemo.has(source.source_id));
 let customers = master.customers;
 let selected = line;
@@ -97,6 +98,7 @@ function loadState(state) {
   faxReservedOrders = state.fax_reserved_orders ?? [];
   if (!shownFaxOrders().some(order => order.order_id === selectedFaxOrderId)) selectedFaxOrderId = null;
   dismissedDemo = new Set(state.dismissed_demo ?? []);
+  trash = state.trash ?? [];
   if (!selected.live && dismissedDemo.has(selected.source_id)) {
     reviewDirty = false;
     selected = demoSources()[0] ?? selected;
@@ -510,6 +512,47 @@ async function dismissSource(source) {
   }
 }
 
+async function restoreSource(sourceId) {
+  reviewSaving = true;
+  render();
+  try {
+    await request({action: "restore", source: sourceId});
+    feedback("已復原，這筆訂單回到接單待辦。");
+  } catch (error) {
+    feedback(error.message, true);
+  } finally {
+    reviewSaving = false;
+    render();
+  }
+}
+
+function renderTrash() {
+  get("trashBox").hidden = trash.length === 0;
+  get("trashSummary").textContent = "🗑 垃圾桶 " + trash.length + " 筆（點開可復原）";
+  get("trashQueue").replaceChildren(...trash.map(item => {
+    const demo = inbox.sources.find(source => source.source_id === item.source_id);
+    const row = document.createElement("li");
+    row.className = "trash-item";
+    const info = document.createElement("div");
+    const meta = document.createElement("small");
+    const channel = demo ? ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真示範"})[demo.channel]
+      : item.channel === "PHONE" ? "電話／語音" : "LINE";
+    meta.textContent = channel + " · 刪除於 " + String(item.dismissed_at).slice(5, 16);
+    const text = document.createElement("strong");
+    const raw = (demo ? demo.raw_text : item.raw_text) ?? item.source_id;
+    text.textContent = raw.length > 60 ? raw.slice(0, 60) + "…" : raw;
+    info.append(meta, text);
+    const restore = document.createElement("button");
+    restore.type = "button";
+    restore.className = "btn quiet trash-restore";
+    restore.textContent = "復原";
+    restore.disabled = reviewSaving;
+    restore.addEventListener("click", () => restoreSource(item.source_id));
+    row.append(info, restore);
+    return row;
+  }));
+}
+
 function pendingSourceItem(source) {
   const button = sourceButton(source);
   const label = (source.raw_text ?? source.source_id).slice(0, 30);
@@ -540,6 +583,7 @@ function renderQueues() {
   get("shippedBox").hidden = shipped.length === 0;
   get("shippedSummary").textContent = "已出貨 " + shipped.length + " 筆（點開查看）";
   get("shippedQueue").replaceChildren(...shipped);
+  renderTrash();
   const reservedCount = reserved.size + faxReservedOrders.length;
   get("reservedEmpty").hidden = reservedCount > 0;
   get("reservedCount").hidden = reservedCount === 0;

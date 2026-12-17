@@ -60,6 +60,15 @@ $db->prepare("INSERT INTO orders (order_id, source_id, customer_id, channel, rec
 expectDismiss($code === 422, '已預留的示範單不能刪');
 $db->exec("DELETE FROM order_lines WHERE order_id = 'ORD-SRC-DEMO-04'");
 $db->exec("DELETE FROM orders WHERE order_id = 'ORD-SRC-DEMO-04'");
+[$code, $state] = dismissPost(['action' => 'dismiss', 'source' => $phone]);
+$trashIds = array_column($state['trash'] ?? [], 'source_id');
+expectDismiss(in_array($phone, $trashIds, true) && in_array($line, $trashIds, true) && in_array('SRC-DEMO-05', $trashIds, true), '垃圾桶列出被刪的 LINE／電話／示範單');
+[$code, $state] = dismissPost(['action' => 'restore', 'source' => $phone]);
+expectDismiss($code === 200 && in_array($phone, $ids($state), true) && !in_array($phone, array_column($state['trash'], 'source_id'), true), '復原電話待辦');
+[$code, $state] = dismissPost(['action' => 'restore', 'source' => 'SRC-DEMO-05']);
+expectDismiss($code === 200 && !in_array('SRC-DEMO-05', $state['dismissed_demo'], true), '復原示範單');
+[$code] = dismissPost(['action' => 'restore', 'source' => 'SRC-DEMO-05']);
+expectDismiss($code === 422, '沒在垃圾桶的不能復原');
 $db->exec("DELETE FROM demo_dismissed");
 [$code] = dismissPost(['action' => 'dismiss', 'source' => 'SRC-DEMO-99']);
 expectDismiss($code === 422, '不存在的來源不能刪');
