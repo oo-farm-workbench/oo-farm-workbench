@@ -15,8 +15,13 @@ const orders = new Map();
 let liveSources = [];
 // LINE 好友名稱（sender_code => 顯示名稱）
 let lineFriendNames = {};
-const lineFriend = source => source.sender_code && lineFriendNames[source.sender_code]
-  ? "「" + lineFriendNames[source.sender_code] + "」" : "";
+// 已綁定／已選客戶就顯示客戶名稱，沒有才顯示 LINE 好友名稱。
+const customerLabel = id => {
+  const name = customers.find(item => item.customer_id === id)?.display_name;
+  return name ? name.replace(/[（(]虛構[）)]$/u, "") : id;
+};
+const lineFriend = source => source.customer_id ? "「" + customerLabel(source.customer_id) + "」"
+  : source.sender_code && lineFriendNames[source.sender_code] ? "「" + lineFriendNames[source.sender_code] + "」" : "";
 // 已從待辦刪除的示範單（伺服器 demo_dismissed 表）。
 let dismissedDemo = new Set();
 let trash = [];
@@ -797,7 +802,7 @@ function render() {
   const origin = isAudio && selected.via === "LINE" ? "LINE 語音 · " + selected.received_at.slice(0, 16)
     : isAudio ? "電話錄音 · " + selected.call_date
     : selected.live ? "LINE · " + selected.received_at.slice(0, 16) : selected.source_id;
-  const sender = !selected.sender_code ? "" : lineFriendNames[selected.sender_code]
+  const sender = !selected.sender_code || selected.customer_id ? "" : lineFriendNames[selected.sender_code]
     ? " · LINE 名稱「" + lineFriendNames[selected.sender_code] + "」" : " · 聯絡代碼 " + selected.sender_code;
   get("metadata").textContent = (customer?.display_name ?? "請選擇客戶") + " · " + origin + sender;
   get("original").textContent = selected.unsent_at ? "客戶已收回這則 LINE 訊息。" : selected.raw_text;
