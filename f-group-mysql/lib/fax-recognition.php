@@ -461,14 +461,46 @@ function faxDisplayName(string $sha256, string $original): string
     return $samples[$sha256] ?? $original;
 }
 
-function faxDocuments(PDO $db): array
+// Use the revision that created the order. Never rename the stored object.
+function faxOrderDisplayName(array $row, ?string $date): string
 {
-    $rows = $db->query('SELECT fax_id, original_name, sha256 FROM fax_documents ORDER BY received_at DESC, fax_id')
-        ->fetchAll(PDO::FETCH_ASSOC);
+    $original = $row['original_name'];
+    $sample = faxDisplayName($row['sha256'], '');
+    if ($sample !== '') {
+        return $sample;
+    }
+    $customer = trim((string)($row['fax_customer'] ?? ''));
+    $customer = trim(preg_replace('~[（(]虛構[）)]$~u', '', $customer));
+    if ($customer === '' || !$date || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) {
+        return $original;
+    }
+    $customer = preg_replace('~[\\\\/:*?"<>|\x00-\x1f]+~u', '_', $customer);
+    $extension = match ($row['mime_type']) {
+        'application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png', default => null,
+    };
+    return $extension ? $customer . '_' . $date . '.' . $extension : $original;
+}
+
+function faxDocuments(PDO $db, ?string $id = null): array
+{
+    $sql = 'SELECT d.fax_id, d.original_name, d.sha256, d.mime_type';
+    if (function_exists('faxOrderSchemaReady') && faxOrderSchemaReady($db)) {
+        $sql .= ", c.display_name AS fax_customer,
+            JSON_UNQUOTE(JSON_EXTRACT(r.draft_json, '$.draft.order_date')) AS fax_date
+            FROM fax_documents d
+            LEFT JOIN fax_order_links l ON l.fax_id = d.fax_id
+            LEFT JOIN orders o ON o.order_id = l.order_id
+            LEFT JOIN customers c ON c.customer_id = o.customer_id
+            LEFT JOIN fax_review_revisions r ON r.fax_id = l.fax_id AND r.revision_no = l.review_revision_no";
+    } else {
+        $sql .= ' FROM fax_documents d';
+    }
+    $stmt = $db->prepare($sql . ($id === null ? ' ORDER BY d.received_at DESC, d.fax_id' : ' WHERE d.fax_id = ?'));
+    $stmt->execute($id === null ? [] : [$id]);
     return array_map(static fn(array $row): array => [
         'id' => $row['fax_id'],
-        'name' => faxDisplayName($row['sha256'], $row['original_name']),
-    ], $rows);
+        'name' => faxOrderDisplayName($row, $row['fax_date'] ?? null),
+    ], $stmt->fetchAll(PDO::FETCH_ASSOC));
 }
 
 function faxState(PDO $db, string $id): array
@@ -520,7 +552,7 @@ function faxState(PDO $db, string $id): array
         'document' => [
             'id' => $id,
             'source_id' => $document['source_id'],
-            'name' => faxDisplayName($document['sha256'], $document['original_name']),
+            'name' => faxDocuments($db, $id)[0]['name'] ?? $document['original_name'],
             'mime_type' => $document['mime_type'],
             'size' => (int)$document['byte_size'],
         ],

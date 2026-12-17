@@ -24,12 +24,13 @@ function faxOrderLink(PDO $db, string $id): ?array
 
 function faxOrderQueues(PDO $db): array
 {
-    $rows = $db->query("SELECT d.fax_id, d.original_name, d.sha256, o.received_date, o.order_id, o.source_id, o.customer_id,
+    $rows = $db->query("SELECT d.fax_id, d.original_name, d.sha256, d.mime_type, c.display_name AS fax_customer, o.received_date, o.order_id, o.source_id, o.customer_id,
         o.delivery_date, o.status, l.review_revision_no, r.source_attempt_no, r.source_type, a.run_id AS ai_run_id,
         l.creator_label, l.created_at, r.draft_json, item.line_no, item.sku_id, item.quantity, item.quantity_kg,
         p.name, a.provider
         FROM fax_order_links l JOIN fax_documents d USING (fax_id)
         JOIN orders o ON o.order_id = l.order_id
+        LEFT JOIN customers c ON c.customer_id = o.customer_id
         JOIN fax_review_revisions r ON r.fax_id = l.fax_id AND r.revision_no = l.review_revision_no
         LEFT JOIN fax_extraction_runs a ON a.fax_id = r.fax_id AND a.attempt_no = r.source_attempt_no
         JOIN order_lines item ON item.order_id = o.order_id JOIN products p USING (sku_id)
@@ -46,6 +47,7 @@ function faxOrderQueues(PDO $db): array
             ])) + ['creator_identity' => 'self_reported', 'lines' => [], 'total_grams' => 0];
             $drafts[$id] = json_decode($row['draft_json'], true, 64, JSON_THROW_ON_ERROR)['draft'];
             $grouped[$id]['order_date'] = $drafts[$id]['order_date'];
+            $grouped[$id]['original_name'] = faxOrderDisplayName($row, $drafts[$id]['order_date']);
             $grouped[$id]['notes'] = $drafts[$id]['notes'];
         }
         $line = $drafts[$id]['lines'][(int)$row['line_no'] - 1];
