@@ -342,8 +342,11 @@
   async function loadLibrary() {
     try {
       const data = await request("review-documents");
+      const counts = new Map();
+      for (const {name} of data.documents) counts.set(name, (counts.get(name) ?? 0) + 1);
       library.replaceChildren(new Option("選擇已保存的傳真", ""),
-        ...data.documents.map(document => new Option(document.name + " · " + document.id.slice(0, 6), document.id)));
+        ...data.documents.map(({name, id}) =>
+          new Option(counts.get(name) > 1 ? name + " · " + id.slice(0, 6) : name, id)));
       library.value = state?.document.id ?? "";
     } catch {
       if (!state) setNotice("無法載入已保存傳真清單。", true);
