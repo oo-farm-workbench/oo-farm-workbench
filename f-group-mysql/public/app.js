@@ -674,6 +674,8 @@ function render() {
   updateFields();
   renderStock();
   renderSummary();
+  // line-links.js：顯示「依 LINE 綁定自動帶入」與更新綁定的提示。
+  document.dispatchEvent(new CustomEvent("farm:render", {detail:{selected, order}}));
 }
 function stockLevel(product) {
   const available = opening.get(product.sku_id) - heldBySku.get(product.sku_id);

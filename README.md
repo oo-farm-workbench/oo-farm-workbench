@@ -63,6 +63,17 @@ docker compose --profile db-tools down -v
 3. 提供 LINE 能連到的 HTTPS 網址，並只對外發布 `line-webhook.php` 收件路由。工作台、資料庫和 phpMyAdmin 維持本機。到 Messaging API 分頁填入 HTTPS 網址，依序按 **Verify**、開啟 **Use webhook**。 [LINE 官方設定說明](https://developers.line.biz/en/docs/messaging-api/building-bot/#set-webhook-url)
 4. 用個人 LINE 傳一則文字給官方帳號，例如「C21 晨霧蒸飯所，明天要菠菜 6 公斤裝一箱」，再在工作台按「重新讀取」。第一版支援一對一文字訊息，每則可人工建立一筆單品項訂單。
 
+### LINE 帳號自動對應客戶
+
+LINE 帳號（只存 userId 雜湊後的聯絡代碼 sender_code）和客戶的對應記在 `line_customer_links`，有兩種來源：
+
+- **加好友綁定**：客戶加官方帳號好友時，webhook 用 LINE reply API 回「請回覆您的店名或客戶代碼」。客戶回覆完整店名或客戶代碼（不分全半形、大小寫，C4 = C04）並對到唯一客戶就綁定，回覆「已綁定：店名（代碼）」，這則不進接單待辦。對不到或有多個可能時列出最多 3 個候選請客戶回代碼；連續兩次對不到就回「已轉交人工確認」，之後訊息照常進待辦。等待超過 24 小時，或等待中傳來超過 30 字／多行的訊息（看起來是訂單），照常進待辦。已綁定的人重新加好友只回歡迎訊息。
+- **工作台記住**：LINE 文字或 LINE 語音的單「確認並預留」時，這個 LINE 帳號還沒有對應就記住所選客戶。已有對應但選了不同客戶時不會覆蓋，覆核區會提示並提供「更新這個 LINE 帳號的對應客戶」。
+
+已綁定帳號的新訂單在預留前會自動帶入客戶（顯示「依 LINE 綁定自動帶入客戶」）。接單待辦下方的「🔗 LINE 帳號綁定」可改對應客戶、解除綁定，或替待人工確認的帳號指定客戶。
+
+設定：網站服務（web）也要有 `OO_FARM_LINE_CHANNEL_ACCESS_TOKEN` 才能回覆；沒設定時仍會記錄等待狀態，只是不回訊息。對應表會在第一次需要時自動建立，也可以先手動匯入 `f-group-mysql/migrations/008-line-customer-links.sql`。
+
 ## LINE 下載的電話錄音
 
 用 `./scripts/start-local.ps1 -WithSql -WithVoice` 啟動。語音功能第一次會下載多語言 Whisper 模型（181 MiB）；模型留在本機，辨識不需要 LINE 或雲端 API 金鑰。既有資料庫請先匯入 `f-group-mysql/phone-inbox.sql`。

@@ -40,6 +40,8 @@ $messages = [];
 $audioJobs = [];
 $fileJobs = [];
 $unsentIds = [];
+// 加好友綁定客戶（lib/line-customer.php）：follow／unfollow 與文字訊息依序交給綁定流程。
+$linkEvents = [];
 $taipei = new DateTimeZone('Asia/Taipei');
 foreach ($payload['events'] as $event) {
     if (($event['source']['type'] ?? null) !== 'user') continue;
@@ -90,17 +92,43 @@ foreach ($payload['events'] as $event) {
         $text = $sender = null;
         $unsentAt = $receivedAt;
         if (is_string($id)) $unsentIds[] = $id;
+    } elseif ($type === 'follow' || $type === 'unfollow') {
+        // 加好友：回覆請客戶提供店名或客戶代碼；封鎖：結束等待。
+        $userId = $event['source']['userId'] ?? null;
+        if (is_string($userId)) $linkEvents[] = ['type' => $type, 'sender' => substr(hash('sha256', $userId), 0, 12),
+            'reply_token' => is_string($event['replyToken'] ?? null) ? $event['replyToken'] : null,
+            'message_id' => null, 'text' => null];
+        continue;
     } else {
         continue;
     }
     if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id)) continue;
     $source = 'SRC-LINE-' . substr(hash('sha256', $id), 0, 26);
     $messages[] = [$id, $source, $sender, $text, $receivedAt, $unsentAt];
+    if ($text !== null && $sender !== null) $linkEvents[] = ['type' => 'text', 'sender' => $sender,
+        'reply_token' => is_string($event['replyToken'] ?? null) ? $event['replyToken'] : null,
+        'message_id' => $id, 'text' => $text];
+}
+
+// 等待回覆店名的客戶傳來的店名不進接單待辦。綁定流程出錯只記 log，訊息照常收件。
+$replies = [];
+if ($linkEvents && is_file(dirname(__DIR__) . '/lib/line-customer.php')) {
+    require_once dirname(__DIR__) . '/lib/line-customer.php';
+    try {
+        $db = connectFarmDatabase();
+        $linked = lineCustomerWebhook($db, $linkEvents);
+        $replies = $linked['replies'];
+        if ($linked['intercepted']) {
+            $messages = array_values(array_filter($messages, fn($m) => !in_array($m[0], $linked['intercepted'], true)));
+        }
+    } catch (Throwable $e) {
+        error_log('LINE customer link failed: ' . $e->getMessage());
+    }
 }
 
 try {
     if ($messages || $audioJobs || $fileJobs) {
-        $db = connectFarmDatabase();
+        $db ??= connectFarmDatabase();
         $insert = $db->prepare("INSERT INTO line_inbox
             (message_id, source_id, sender_code, raw_text, received_at, unsent_at) VALUES (?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE raw_text = IF(VALUES(unsent_at) IS NOT NULL, NULL, raw_text),
@@ -166,4 +194,15 @@ try {
     if (isset($db) && $db->inTransaction()) $db->rollBack();
     error_log('LINE inbox storage failed: ' . $e->getCode());
     http_response_code(503);
+}
+// 綁定對話的回覆（replyToken 一次有效）：資料寫完才送，失敗只記 log，不影響回給 LINE 的狀態碼。
+if ($replies) {
+    if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+    foreach ($replies as [$replyToken, $replyText]) {
+        try {
+            lineReply($replyToken, $replyText);
+        } catch (Throwable $e) {
+            error_log('LINE reply failed: ' . $e->getMessage());
+        }
+    }
 }

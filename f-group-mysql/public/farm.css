@@ -100,6 +100,13 @@
 .trash-item small { display: block; color: #6b6b5a; }
 .trash-item strong { display: block; margin-top: 2px; color: #5b5b4c; overflow-wrap: anywhere; font-weight: 600; }
 .trash-restore { flex: none; padding: 6px 12px; }
+/* LINE 帳號綁定（line-links.js） */
+.line-link-item { flex-wrap: wrap; }
+.line-link-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.line-link-actions select { max-width: 13em; }
+.line-link-hint { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: -4px 0 10px; color: #7a4d0b; }
+.line-link-hint[hidden] { display: none; }
+.line-link-hint .btn { padding: 4px 10px; font-size: 13px; }
 .order-customer { margin-bottom: 10px; }
 #original { white-space: pre-wrap; overflow-wrap: anywhere; }
 .reserved-orders { margin-top: 18px; }

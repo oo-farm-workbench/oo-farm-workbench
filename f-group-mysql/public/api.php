@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/workbench-bootstrap.php';
 require_once __DIR__ . '/voice-order-fields.php';
+require_once dirname(__DIR__) . '/lib/line-customer.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -65,7 +66,8 @@ function state(PDO $db): array {
     $receipts = $db->query("SELECT receipt_id, sku_id, lot_reference, quantity, quantity_kg,
         operator_name, received_at FROM receipts ORDER BY received_at DESC, receipt_id DESC LIMIT 25")->fetchAll();
     $customers = $db->query("SELECT customer_id, display_name FROM customers ORDER BY customer_id")->fetchAll();
-    $lineSources = $db->query("SELECT i.source_id, i.sender_code, i.raw_text, i.received_at, i.unsent_at, o.customer_id
+    $lineSources = $db->query("SELECT i.source_id, i.sender_code, i.raw_text, i.received_at, i.unsent_at, o.customer_id,
+        o.customer_id AS order_customer
         FROM line_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
         WHERE (i.unsent_at IS NULL OR o.status IN ('reserved','shipped'))
         " . ($dismissReady ? "AND i.dismissed_at IS NULL" : "") . "
@@ -74,7 +76,7 @@ function state(PDO $db): array {
         AND table_name = 'phone_inbox' AND column_name = 'audio_key'")->fetchColumn();
     $phoneSources = $db->query("SELECT i.source_id, i.raw_text, i.received_at, i.call_date,
         " . ($hasAudioKey ? "i.audio_key IS NOT NULL" : "FALSE") . " AS has_audio,
-        COALESCE(o.customer_id, i.customer_id) AS customer_id, i.sku_id AS sku, i.quantity, i.source_unit,
+        COALESCE(o.customer_id, i.customer_id) AS customer_id, o.customer_id AS order_customer, i.sku_id AS sku, i.quantity, i.source_unit,
         i.weight_kg AS weight, i.delivery_date AS date, i.review_note
         FROM phone_inbox i LEFT JOIN orders o ON o.source_id = i.source_id
         " . ($dismissReady ? "WHERE i.dismissed_at IS NULL" : "") . "
@@ -123,6 +125,11 @@ function state(PDO $db): array {
             FROM line_audio_jobs WHERE status IN ('queued','processing','retry','failed')
             ORDER BY received_at DESC LIMIT 20")->fetchAll();
     }
+    // LINE 綁定的客戶（lib/line-customer.php）：訂單還沒有客戶時自動帶入，標記 customer_from_link。
+    $lineLinks = lineCustomerLinkState($db);
+    $linkBySender = array_column($lineLinks['links'], 'customer_id', 'sender_code');
+    $lineSources = array_map(fn($s) => lineCustomerApplyLink($s, $linkBySender), $lineSources);
+    $phoneSources = array_map(fn($s) => lineCustomerApplyLink($s, $linkBySender), $phoneSources);
     // LINE 傳來的圖片／PDF：處理中與失敗的列出來（保存好的直接出現在「已保存的傳真」清單）。
     $lineFileJobs = [];
     if ($db->query("SELECT 1 FROM information_schema.tables
@@ -155,6 +162,7 @@ function state(PDO $db): array {
         'customers' => $customers, 'line_sources' => $lineSources, 'phone_sources' => $phoneSources,
         'line_audio_jobs' => $lineAudioJobs,
         'line_file_jobs' => $lineFileJobs,
+        'line_links' => $lineLinks['links'], 'line_link_pending' => $lineLinks['pending'],
         'dismissed_demo' => demoDismissed($db),
         'trash' => array_merge(inboxTrash($db, $dismissReady), demoTrash($db)),
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
@@ -409,6 +417,24 @@ try {
         echo json_encode($snapshot, JSON_THROW_ON_ERROR);
         exit;
     }
+    if (in_array($input['action'] ?? '', ['line_link', 'line_unlink'], true)) {
+        // 「LINE 帳號綁定」：指定／更新或解除某個 LINE 帳號（sender_code）對應的客戶。
+        $sender = $input['sender_code'] ?? '';
+        if (!is_string($sender) || !preg_match('/^[a-f0-9]{12}$/D', $sender)) {
+            throw new DomainException('LINE 聯絡代碼無效。請重新讀取。');
+        }
+        lineCustomerTablesReady($db, true);
+        $db->beginTransaction();
+        if ($input['action'] === 'line_link') {
+            lineCustomerSetLink($db, $sender, is_string($input['customer_id'] ?? null) ? $input['customer_id'] : '');
+        } else {
+            lineCustomerUnlink($db, $sender);
+        }
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
+    }
     $source = $input['source'] ?? '';
     $contexts = [
         'SRC-DEMO-01' => ['SRC-DEMO-01', 'C01', 'LINE'],
@@ -424,6 +450,8 @@ try {
         || !in_array($action, ['reserve','cancel','ship'], true)) {
         throw new DomainException('找不到訂單來源或操作。請按「重新讀取」後再試。');
     }
+    // LINE／LINE 語音的單預留時會記住客戶；對應表要在交易外先建好（CREATE TABLE 會隱含 commit）。
+    if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerTablesReady($db, true);
     $db->beginTransaction();
     lockWorkbenchInventory($db);
     $receivedDate = '2026-11-30';
@@ -512,6 +540,8 @@ try {
             ON DUPLICATE KEY UPDATE sku_id = VALUES(sku_id), quantity = VALUES(quantity), quantity_kg = VALUES(quantity_kg)")
             ->execute([$orderId, $sku, $quantity, $weight]);
     }
+    // 這個 LINE 帳號還沒有對應客戶就記住（已有對應不覆蓋，前端會提示是否更新）。
+    if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerRemember($db, $source, $customer);
     $snapshot = state($db);
     $db->commit();
     echo json_encode($snapshot, JSON_THROW_ON_ERROR);

@@ -38,7 +38,7 @@ docker run -d --name "$tag-app" --network "$tag" \
   -e OO_FARM_S3_ACCESS_KEY=testadmin -e OO_FARM_S3_SECRET_KEY=testpassword \
   -e OO_FARM_DB_DSN="mysql:host=$tag-db;dbname=oo_farm_demo;charset=utf8mb4" -e OO_FARM_DB_USER=oo_farm -e OO_FARM_DB_PASSWORD=test \
   -e OO_FARM_LOCAL_HOST=127.0.0.1:8787 -e OO_FARM_LINE_CHANNEL_SECRET=test-channel-secret -e OO_FARM_FAX_ENABLED=1 \
-  -e OO_FARM_LINE_CHANNEL_ACCESS_TOKEN=test-access-token -e OO_FARM_LINE_DATA_API=http://127.0.0.1:9090 \
+  -e OO_FARM_LINE_CHANNEL_ACCESS_TOKEN=test-access-token -e OO_FARM_LINE_DATA_API=http://127.0.0.1:9090 -e OO_FARM_LINE_API=http://127.0.0.1:9090 \
   -e OO_FARM_WHISPER_URL=http://127.0.0.1:9090/inference \
   -e WEBHOOK_URL=http://127.0.0.1:8080/line-webhook.php -e STUB_LOG=/tmp/line-audio-stub-calls.log \
   -v "$root/f-group-mysql/public:/srv/workbench/public:ro" -v "$root/f-group-mysql/lib:/srv/workbench/lib:ro" -v "$root/f-group-mysql/cli:/tools:ro" \
@@ -59,3 +59,5 @@ docker exec "$tag-app" php /tests/fax-demo-stock.php
 # 傳真訂單：整單預留、取消、單品項出貨、改單重新送出
 docker exec "$tag-app" php /tests/fax-order-flow.php
 docker exec "$tag-app" php /tests/inbox-dismiss.php
+# LINE 帳號自動對應客戶：加好友綁定、工作台記住、改對應／解除綁定
+docker exec "$tag-app" php /tests/line-customer-links.php
