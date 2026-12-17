@@ -448,10 +448,27 @@ function faxReviewRun(PDO $db, string $id, int $attempt): array
     return $row + ['received_at' => $document['received_at']];
 }
 
+// Match only the five synthetic PDFs, including uploads saved before the rename.
+function faxDisplayName(string $sha256, string $original): string
+{
+    static $samples = [
+        '0f186aee8644e6976b4f73964265b8fa72c6116ddff6a50079676e54f114e510' => '稻香便當_2026-12-14.pdf',
+        '4242251be1dd1363a977dd1b4f1a94cd46e670c8cadceb3158ec59f3799b9b35' => '禾日小館_2026-12-10.pdf',
+        'caadc3eca367740e1b200f5aec462bf8519326fddab46784f337104f6047007f' => '木棉食堂_2026-12-12.pdf',
+        '0d234bb1f995159e91e60e4e21196daab60f881da639b1dba94d179aa979e422' => '青禾廚房_2026-12-11.pdf',
+        '9359e29165ec46657ed2563076039fc40139754351ab19e4b473de8c46f9aed7' => '小丘餐桌_2026-12-13.pdf',
+    ];
+    return $samples[$sha256] ?? $original;
+}
+
 function faxDocuments(PDO $db): array
 {
-    return $db->query('SELECT fax_id AS id, original_name AS name FROM fax_documents ORDER BY received_at DESC, fax_id')
-        ->fetchAll();
+    $rows = $db->query('SELECT fax_id, original_name, sha256 FROM fax_documents ORDER BY received_at DESC, fax_id')
+        ->fetchAll(PDO::FETCH_ASSOC);
+    return array_map(static fn(array $row): array => [
+        'id' => $row['fax_id'],
+        'name' => faxDisplayName($row['sha256'], $row['original_name']),
+    ], $rows);
 }
 
 function faxState(PDO $db, string $id): array
@@ -503,7 +520,7 @@ function faxState(PDO $db, string $id): array
         'document' => [
             'id' => $id,
             'source_id' => $document['source_id'],
-            'name' => $document['original_name'],
+            'name' => faxDisplayName($document['sha256'], $document['original_name']),
             'mime_type' => $document['mime_type'],
             'size' => (int)$document['byte_size'],
         ],
