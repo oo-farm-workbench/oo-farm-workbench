@@ -552,3 +552,34 @@
 }
 .filter-keywords { display: grid; gap: 6px; margin: 4px 0 10px; font-size: 13px; }
 .filter-keywords input { flex: 1; min-width: 0; }
+
+/* Compact pending inbox; full message remains in the review panel. */
+#queue {
+  max-height: 480px;
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+  align-content: start;
+  gap: 8px;
+  padding: 4px;
+  scrollbar-gutter: stable;
+}
+#queue .queue-item { align-items: center; }
+#queue .source { padding: 9px 10px; }
+#queue .source small {
+  font-size: 12px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#queue .source strong {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#queue .queue-delete { min-width: 44px; min-height: 44px; padding: 6px; }
