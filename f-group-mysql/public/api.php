@@ -50,19 +50,66 @@ function demoTrash(PDO $db): array {
     return $db->query("SELECT source_id, dismissed_at FROM demo_dismissed ORDER BY dismissed_at DESC")->fetchAll();
 }
 
+// 多品項出貨明細：shipments 一單一列（整單共用照片、確認人），每個品項的批號與數量記在 shipment_lines。
+// 舊資料庫沒有這張表就自動建立（CREATE 會隱含 commit，必須在交易外執行）；舊出貨紀錄沒有明細列，顯示時沿用 shipments 本身的欄位。
+function shipmentLinesReady(PDO $db, bool $create = false): bool {
+    if ($db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE()
+            AND table_name = 'shipment_lines'")->fetchColumn()) return true;
+    if (!$create) return false;
+    // 外鍵欄位的字元集要和 shipments 一致，正式站的舊表照它原本的設定。
+    $column = $db->prepare("SELECT CHARACTER_SET_NAME, COLLATION_NAME FROM information_schema.columns
+        WHERE table_schema = DATABASE() AND table_name = 'shipments' AND column_name = ?");
+    $charset = function (string $name) use ($column): string {
+        $column->execute([$name]);
+        $row = $column->fetch(PDO::FETCH_NUM);
+        return $row && preg_match('/^\w+$/D', (string)$row[0]) && preg_match('/^\w+$/D', (string)$row[1])
+            ? " CHARACTER SET $row[0] COLLATE $row[1]" : '';
+    };
+    $db->exec("CREATE TABLE IF NOT EXISTS shipment_lines (
+        order_id VARCHAR(40)" . $charset('order_id') . " NOT NULL,
+        line_no SMALLINT UNSIGNED NOT NULL,
+        sku_id VARCHAR(24)" . $charset('sku_id') . " NOT NULL,
+        lot_reference VARCHAR(64) NOT NULL,
+        quantity DECIMAL(12,3) NOT NULL,
+        quantity_kg DECIMAL(12,3) NOT NULL,
+        PRIMARY KEY (order_id, line_no),
+        INDEX idx_shipment_lines_sku (sku_id),
+        FOREIGN KEY (order_id) REFERENCES shipments (order_id),
+        FOREIGN KEY (sku_id) REFERENCES products (sku_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    return true;
+}
+
 function state(PDO $db): array {
     $dismissReady = inboxDismissReady($db);
     $products = $db->query("SELECT p.sku_id, p.name, p.category, p.specification AS spec,
         p.barcode, p.source_unit, p.conversion_mode AS mode, p.kg_per_unit AS factor,
         a.on_hand_kg, a.reserved_kg FROM products p JOIN inventory_availability a USING(sku_id)
         ORDER BY p.sku_id")->fetchAll();
-    $orders = $db->query("SELECT o.source_id AS id, l.sku_id AS sku, l.quantity,
+    // 一單一筆，明細放在 lines；sku／quantity／quantity_kg 是第 1 項（給舊版前端相容用）。
+    $orders = [];
+    foreach ($db->query("SELECT o.source_id AS id, l.line_no, l.sku_id AS sku, l.quantity,
         l.quantity_kg, o.delivery_date AS date, o.channel, o.status
         FROM orders o JOIN order_lines l USING(order_id)
         WHERE o.status IN ('reserved','shipped','cancelled')
-        AND (o.source_id LIKE 'SRC-DEMO-%' OR o.source_id LIKE 'SRC-LINE-%' OR o.source_id LIKE 'SRC-PHONE-%')")->fetchAll();
-    $shipments = $db->query("SELECT s.order_id, s.sku_id, s.lot_reference, s.quantity, s.quantity_kg,
-        s.operator_name, s.shipped_at FROM shipments s ORDER BY s.shipped_at DESC")->fetchAll();
+        AND (o.source_id LIKE 'SRC-DEMO-%' OR o.source_id LIKE 'SRC-LINE-%' OR o.source_id LIKE 'SRC-PHONE-%')
+        ORDER BY o.order_id, l.line_no") as $row) {
+        $orders[$row['id']] ??= ['id' => $row['id'], 'sku' => $row['sku'], 'quantity' => $row['quantity'],
+            'quantity_kg' => $row['quantity_kg'], 'date' => $row['date'], 'channel' => $row['channel'],
+            'status' => $row['status'], 'lines' => []];
+        $orders[$row['id']]['lines'][] = ['line_no' => (int)$row['line_no'], 'sku' => $row['sku'],
+            'quantity' => $row['quantity'], 'quantity_kg' => $row['quantity_kg']];
+    }
+    $orders = array_values($orders);
+    // 出貨紀錄一個品項一列（同一單的列 order_id 相同）；舊紀錄沒有 shipment_lines，用 shipments 本身的品項。
+    $shipments = $db->query(shipmentLinesReady($db)
+        ? "SELECT s.order_id, COALESCE(sl.line_no, 1) AS line_no, COALESCE(sl.sku_id, s.sku_id) AS sku_id,
+            COALESCE(sl.lot_reference, s.lot_reference) AS lot_reference, COALESCE(sl.quantity, s.quantity) AS quantity,
+            COALESCE(sl.quantity_kg, s.quantity_kg) AS quantity_kg, s.operator_name, s.shipped_at
+            FROM shipments s LEFT JOIN shipment_lines sl ON sl.order_id = s.order_id
+            ORDER BY s.shipped_at DESC, s.order_id, line_no"
+        : "SELECT s.order_id, 1 AS line_no, s.sku_id, s.lot_reference, s.quantity, s.quantity_kg,
+            s.operator_name, s.shipped_at FROM shipments s ORDER BY s.shipped_at DESC, s.order_id")->fetchAll();
     $receipts = $db->query("SELECT receipt_id, sku_id, lot_reference, quantity, quantity_kg,
         operator_name, received_at FROM receipts ORDER BY received_at DESC, receipt_id DESC LIMIT 25")->fetchAll();
     $customers = $db->query("SELECT customer_id, display_name FROM customers ORDER BY customer_id")->fetchAll();
@@ -93,6 +140,10 @@ function state(PDO $db): array {
             $source['source_unit'] = $fields['source_unit'];
             $source['weight'] = $fields['weight_kg'];
             $source['review_note'] = $fields['review_note'];
+            $source['lines'] = $fields['lines'];
+        } else {
+            $source['lines'] = [['sku_id' => $source['sku'], 'name' => null, 'quantity' => $source['quantity'],
+                'source_unit' => $source['source_unit'], 'weight_kg' => $source['weight']]];
         }
         $source['date'] ??= $fields['delivery_date'];
         return $source;
@@ -237,37 +288,79 @@ function postReceipt(PDO $db, array $input): void {
     $db->prepare("UPDATE products SET on_hand_kg = on_hand_kg + ? WHERE sku_id = ?")->execute([$weight,$sku]);
 }
 
+/**
+ * 整單出貨：每個品項各自核對條碼、批號、實出數量（實秤品項另核對重量），全部通過才一次寫入並把訂單改成已出貨。
+ * 請求帶 lines：[{line_no, barcode, lot, quantity, weight}]；單品項訂單也接受舊格式（barcode／lot／quantity／weight 放在最外層）。
+ * 照片與確認人整單共用一份。呼叫前要先 shipmentLinesReady($db, true)（在交易外）。
+ */
 function postShipment(PDO $db, string $orderId, array $input): void {
-    $stmt = $db->prepare("SELECT o.status, l.sku_id, l.quantity, l.quantity_kg, p.barcode,
-        p.source_unit, p.conversion_mode, a.available_kg FROM orders o JOIN order_lines l USING(order_id)
+    $stmt = $db->prepare("SELECT o.status, l.line_no, l.sku_id, l.quantity, l.quantity_kg, p.name, p.specification,
+        p.barcode, p.source_unit, p.conversion_mode, a.available_kg FROM orders o JOIN order_lines l USING(order_id)
         JOIN products p USING(sku_id) JOIN inventory_availability a USING(sku_id)
-        WHERE o.order_id = ?");
+        WHERE o.order_id = ? ORDER BY l.line_no");
     $stmt->execute([$orderId]);
     $items = $stmt->fetchAll();
-    if (count($items) !== 1 || $items[0]['status'] !== 'reserved') {
-        throw new DomainException('只可確認尚未出貨的單品項預留訂單。');
+    if (!$items || $items[0]['status'] !== 'reserved') {
+        throw new DomainException('只可確認尚未出貨的已預留訂單。');
     }
-    $item = $items[0];
-    if (($input['barcode'] ?? null) !== $item['barcode']) {
-        throw new DomainException('條碼與訂單規格不符。');
+    $given = $input['lines'] ?? null;
+    if ($given === null) {
+        if (count($items) !== 1) {
+            throw new DomainException(sprintf('這張訂單有 %d 個品項，請每個品項都核對條碼、批次與實出數量後整單出貨。', count($items)));
+        }
+        $given = [['line_no' => (int)$items[0]['line_no']] + array_intersect_key($input,
+            array_flip(['barcode', 'lot', 'quantity', 'weight']))];
     }
-    $shipQuantity = measure($input['quantity'] ?? null, '實出數量');
-    requireWholeUnits($item, $shipQuantity, '實出數量');
-    if ($shipQuantity !== (float)$item['quantity']) {
-        throw new DomainException('實出數量與預留訂單不符。');
+    if (!is_array($given) || !array_is_list($given)) throw new DomainException('出貨明細格式錯誤，請重新讀取後再試。');
+    $byLine = [];
+    foreach ($given as $row) {
+        $lineNo = is_array($row) && is_int($row['line_no'] ?? null) ? $row['line_no'] : null;
+        if ($lineNo === null || isset($byLine[$lineNo])) throw new DomainException('出貨明細格式錯誤，請重新讀取後再試。');
+        $byLine[$lineNo] = $row;
     }
-    if ($item['conversion_mode'] === 'actual_weight'
-        && measure($input['weight'] ?? null) !== (float)$item['quantity_kg']) {
-        throw new DomainException('實秤重量與預留訂單不符。');
+    $multi = count($items) > 1;
+    $shipped = [];
+    foreach ($items as $index => $item) {
+        $label = $multi ? sprintf('第 %d 項 %s（%s）：', $index + 1, $item['name'], $item['specification']) : '';
+        $row = $byLine[(int)$item['line_no']] ?? null;
+        unset($byLine[(int)$item['line_no']]);
+        if ($row === null) {
+            throw new DomainException($label . '還沒核對這個品項。整單出貨要每個品項都掃描標籤、填批次與實出數量。');
+        }
+        if (($row['barcode'] ?? null) !== $item['barcode']) {
+            throw new DomainException($label . '條碼與訂單規格不符。');
+        }
+        $shipQuantity = measure($row['quantity'] ?? null, $label . '實出數量');
+        requireWholeUnits($item, $shipQuantity, $label . '實出數量');
+        if ($shipQuantity !== (float)$item['quantity']) {
+            throw new DomainException($label . '實出數量與預留訂單不符。');
+        }
+        if ($item['conversion_mode'] === 'actual_weight'
+            && measure($row['weight'] ?? null, $label . '實秤重量') !== (float)$item['quantity_kg']) {
+            throw new DomainException($label . '實秤重量與預留訂單不符。');
+        }
+        $lot = trim(is_string($row['lot'] ?? null) ? $row['lot'] : '');
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $lot)) {
+            throw new DomainException($label . '請填寫批次（英數、連字號或底線）。');
+        }
+        if ((float)$item['available_kg'] < 0) throw new DomainException($label . '目前庫存低於總預留，請先複核。');
+        $shipped[] = $item + ['lot' => $lot];
     }
-    if ((float)$item['available_kg'] < 0) throw new DomainException('目前庫存低於總預留，請先複核。');
-    [$lot, $operator, $mime, $photo] = evidence($input);
+    if ($byLine) throw new DomainException('出貨明細和訂單品項對不上，請重新讀取後再試。');
+    [, $operator, $mime, $photo] = evidence(['lot' => $shipped[0]['lot']] + $input);
+    $first = $shipped[0];
+    // shipments 的品項欄位記第 1 項（舊版畫面相容），完整明細在 shipment_lines。
     $db->prepare("INSERT INTO shipments
         (order_id, sku_id, lot_reference, quantity, quantity_kg, operator_name, photo_mime, photo)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        ->execute([$orderId, $item['sku_id'], $lot, $item['quantity'], $item['quantity_kg'], $operator, $mime, $photo]);
-    $db->prepare("UPDATE products SET on_hand_kg = on_hand_kg - ? WHERE sku_id = ?")
-        ->execute([$item['quantity_kg'], $item['sku_id']]);
+        ->execute([$orderId, $first['sku_id'], $first['lot'], $first['quantity'], $first['quantity_kg'], $operator, $mime, $photo]);
+    $line = $db->prepare("INSERT INTO shipment_lines (order_id, line_no, sku_id, lot_reference, quantity, quantity_kg)
+        VALUES (?, ?, ?, ?, ?, ?)");
+    $stock = $db->prepare("UPDATE products SET on_hand_kg = on_hand_kg - ? WHERE sku_id = ?");
+    foreach ($shipped as $item) {
+        $line->execute([$orderId, $item['line_no'], $item['sku_id'], $item['lot'], $item['quantity'], $item['quantity_kg']]);
+        $stock->execute([$item['quantity_kg'], $item['sku_id']]);
+    }
     $db->prepare("UPDATE orders SET status = 'shipped' WHERE order_id = ?")->execute([$orderId]);
 }
 
@@ -313,7 +406,7 @@ try {
     if (!is_array($input)) {
         throw new DomainException('請求格式錯誤：請傳送 JSON 物件。');
     }
-    // 傳真訂單只開放單品項出貨走這裡（與 LINE／電話同一套出貨核對）；預留、取消在傳真訂單詳情，修改回到傳真核對重新送出。
+    // 傳真訂單的出貨走這裡（與 LINE／電話同一套整單出貨核對）；預留、取消在傳真訂單詳情，修改回到傳真核對重新送出。
     $faxShipment = ($input['action'] ?? '') === 'ship' && is_string($input['source'] ?? null)
         && preg_match('/^SRC-FAX-[a-f0-9]{24}$/D', $input['source'])
         && !array_key_exists('source_id', $input) && !array_key_exists('order_id', $input);
@@ -323,16 +416,12 @@ try {
         }
     }
     if ($faxShipment) {
+        shipmentLinesReady($db, true);
         $db->beginTransaction();
         lockWorkbenchInventory($db);
         $channel = $db->prepare("SELECT channel FROM orders WHERE order_id = ?");
         $channel->execute(['ORD-' . $input['source']]);
         if ($channel->fetchColumn() !== 'FAX') throw new DomainException('找不到這張傳真訂單。請按「重新讀取」後再試。');
-        $lines = $db->prepare("SELECT COUNT(*) FROM order_lines WHERE order_id = ?");
-        $lines->execute(['ORD-' . $input['source']]);
-        if ((int)$lines->fetchColumn() !== 1) {
-            throw new DomainException('多品項傳真訂單的出貨尚未開放（出貨紀錄目前一單只記一個品項）。');
-        }
         postShipment($db, 'ORD-' . $input['source'], $input);
         $snapshot = state($db);
         $db->commit();
@@ -452,6 +541,7 @@ try {
     }
     // LINE／LINE 語音的單預留時會記住客戶；對應表要在交易外先建好（CREATE TABLE 會隱含 commit）。
     if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerTablesReady($db, true);
+    if ($action === 'ship') shipmentLinesReady($db, true);
     $db->beginTransaction();
     lockWorkbenchInventory($db);
     $receivedDate = '2026-11-30';
@@ -501,44 +591,67 @@ try {
         if ($date < $receivedDate || $date > $latest) {
             throw new DomainException(sprintf('交貨日期必須介於接單日 %s 到 %s 之間。', $receivedDate, $latest));
         }
-        $quantity = measure($input['quantity'] ?? null, '訂購數量');
-        $sku = $input['sku'] ?? '';
-        if (!is_string($sku) || $sku === '') throw new DomainException('這筆訂單尚未指定商品與包裝規格。請先選擇完整品項。');
-        $stmt = $db->prepare("SELECT name, specification, source_unit, conversion_mode, kg_per_unit, on_hand_kg FROM products WHERE sku_id = ?");
-        $stmt->execute([$sku]);
-        $p = $stmt->fetch();
-        if (!$p) throw new DomainException('這個商品規格已不在目錄中。請按「重新讀取」，再選擇正確的商品與包裝。');
-        requireWholeUnits($p, $quantity, '訂購數量');
-        $weight = $p['conversion_mode'] === 'actual_weight'
-            ? measure($input['weight'] ?? null, '實秤總重量（kg）') : round($quantity * (float)$p['kg_per_unit'], 3);
-        if ($weight < .001) throw new DomainException('訂購數量依商品規格換算後小於 0.001 kg。請核對數量與包裝規格。');
-        $stmt = $db->prepare("SELECT COALESCE(SUM(l.quantity_kg),0) FROM order_lines l JOIN orders o USING(order_id)
+        // 多品項：lines = [{sku, quantity, weight}]；舊的單品項請求（最外層 sku／quantity／weight）照舊接受。
+        $rawLines = $input['lines'] ?? [['sku' => $input['sku'] ?? '', 'quantity' => $input['quantity'] ?? null,
+            'weight' => $input['weight'] ?? null]];
+        if (!is_array($rawLines) || !array_is_list($rawLines) || !$rawLines) {
+            throw new DomainException('這筆訂單沒有任何品項。請至少選擇一個商品並填寫數量。');
+        }
+        if (count($rawLines) > 30) throw new DomainException('一張訂單最多 30 個品項，請分成兩張訂單。');
+        $findProduct = $db->prepare("SELECT name, specification, source_unit, conversion_mode, kg_per_unit, on_hand_kg FROM products WHERE sku_id = ?");
+        // 庫存＝現有量扣掉其他訂單的預留（本單原本的預留可以沿用）。
+        $findHeld = $db->prepare("SELECT COALESCE(SUM(l.quantity_kg),0) FROM order_lines l JOIN orders o USING(order_id)
             WHERE l.sku_id = ? AND o.status = 'reserved' AND o.order_id <> ?");
-        $stmt->execute([$sku, $orderId]);
-        $held = (float)$stmt->fetchColumn();
-        $available = max(0, round((float)$p['on_hand_kg'] - $held, 3));
-        if ($weight > $available) {
-            $remaining = sprintf('%.3f kg', $available);
-            $gramsPerUnit = (int)round((float)$p['kg_per_unit'] * 1000);
-            if ($p['conversion_mode'] === 'fixed' && $gramsPerUnit > 0
-                && in_array($p['source_unit'], ['箱', '袋'], true)) {
-                $whole = intdiv((int)round($available * 1000), $gramsPerUnit);
-                $remaining = sprintf('%d %s（%.3f kg）', $whole, $p['source_unit'], $available);
+        $lines = [];
+        $seen = [];
+        foreach ($rawLines as $index => $raw) {
+            $label = count($rawLines) > 1 ? sprintf('第 %d 項：', $index + 1) : '';
+            if (!is_array($raw)) throw new DomainException($label . '品項格式錯誤，請重新讀取後再試。');
+            $sku = $raw['sku'] ?? '';
+            if (!is_string($sku) || $sku === '') throw new DomainException($label . '這筆訂單尚未指定商品與包裝規格。請先選擇完整品項。');
+            $quantity = measure($raw['quantity'] ?? null, $label . '訂購數量');
+            $findProduct->execute([$sku]);
+            $p = $findProduct->fetch();
+            if (!$p) throw new DomainException($label . '這個商品規格已不在目錄中。請按「重新讀取」，再選擇正確的商品與包裝。');
+            if (isset($seen[$sku])) {
+                throw new DomainException(sprintf('第 %d 項和第 %d 項是同一個商品（%s · %s），請合併成一列。',
+                    $seen[$sku] + 1, $index + 1, $p['name'], $p['specification']));
             }
-            throw new DomainException(sprintf(
-                '庫存不足：%s（%s）需要 %.3f %s，共 %.3f kg。目前現有 %.3f kg，其他訂單已預留 %.3f kg，剩餘可供本單 %s，還缺 %.3f kg。請調整數量或確認補貨後再試。',
-                $p['name'], $p['specification'], $quantity, $p['source_unit'], $weight,
-                (float)$p['on_hand_kg'], $held, $remaining, $weight - $available
-            ));
+            $seen[$sku] = $index;
+            requireWholeUnits($p, $quantity, $label . '訂購數量');
+            $weight = $p['conversion_mode'] === 'actual_weight'
+                ? measure($raw['weight'] ?? null, $label . '實秤總重量（kg）') : round($quantity * (float)$p['kg_per_unit'], 3);
+            if ($weight < .001) throw new DomainException($label . '訂購數量依商品規格換算後小於 0.001 kg。請核對數量與包裝規格。');
+            $findHeld->execute([$sku, $orderId]);
+            $held = (float)$findHeld->fetchColumn();
+            $available = max(0, round((float)$p['on_hand_kg'] - $held, 3));
+            if ($weight > $available) {
+                $remaining = sprintf('%.3f kg', $available);
+                $gramsPerUnit = (int)round((float)$p['kg_per_unit'] * 1000);
+                if ($p['conversion_mode'] === 'fixed' && $gramsPerUnit > 0
+                    && in_array($p['source_unit'], ['箱', '袋'], true)) {
+                    $whole = intdiv((int)round($available * 1000), $gramsPerUnit);
+                    $remaining = sprintf('%d %s（%.3f kg）', $whole, $p['source_unit'], $available);
+                }
+                throw new DomainException($label . sprintf(
+                    '庫存不足：%s（%s）需要 %.3f %s，共 %.3f kg。目前現有 %.3f kg，其他訂單已預留 %.3f kg，剩餘可供本單 %s，還缺 %.3f kg。請調整數量或確認補貨後再試。',
+                    $p['name'], $p['specification'], $quantity, $p['source_unit'], $weight,
+                    (float)$p['on_hand_kg'], $held, $remaining, $weight - $available
+                ));
+            }
+            $lines[] = [$sku, $quantity, $weight];
         }
         $db->prepare("INSERT INTO orders (order_id, source_id, customer_id, channel, received_date, status, delivery_date)
             VALUES (?, ?, ?, ?, ?, 'reserved', ?)
             ON DUPLICATE KEY UPDATE status = 'reserved', delivery_date = VALUES(delivery_date),
                 channel = VALUES(channel), customer_id = VALUES(customer_id)")
             ->execute([$orderId, $id, $customer, $channel, $receivedDate, $date]);
-        $db->prepare("INSERT INTO order_lines VALUES (?, 1, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE sku_id = VALUES(sku_id), quantity = VALUES(quantity), quantity_kg = VALUES(quantity_kg)")
-            ->execute([$orderId, $sku, $quantity, $weight]);
+        // 整單覆寫明細：先刪再依序寫入（避免換列時撞到 UNIQUE(order_id, sku_id)，也刪掉多出來的舊列）。
+        $db->prepare("DELETE FROM order_lines WHERE order_id = ?")->execute([$orderId]);
+        $insertLine = $db->prepare("INSERT INTO order_lines (order_id, line_no, sku_id, quantity, quantity_kg) VALUES (?, ?, ?, ?, ?)");
+        foreach ($lines as $index => [$sku, $quantity, $weight]) {
+            $insertLine->execute([$orderId, $index + 1, $sku, $quantity, $weight]);
+        }
     }
     // 這個 LINE 帳號還沒有對應客戶就記住（已有對應不覆蓋，前端會提示是否更新）。
     if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerRemember($db, $source, $customer);

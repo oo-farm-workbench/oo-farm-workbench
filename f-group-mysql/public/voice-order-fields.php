@@ -80,34 +80,36 @@ function voiceCustomerCandidates(string $text, array $customers, int $limit = 3)
     return array_slice($found, 0, $limit);
 }
 
-function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, array $customers, array $products): array {
-    $text = strtr(mb_convert_kana($transcript, 'as'), [
-        '两'=>'兩','号'=>'號','后'=>'後','点'=>'點','装'=>'裝','单'=>'單','丽'=>'麗','萝'=>'蘿','卜'=>'蔔',
-        '蒸饭'=>'蒸飯','雾'=>'霧','马铃薯'=>'馬鈴薯','凤梨'=>'鳳梨','芦花'=>'蘆花','黄瓜'=>'黃瓜',
-        '龙果'=>'龍果','青葱'=>'青蔥','柠檬'=>'檸檬','包心菜'=>'高麗菜',
-        // 語音辨識常見的高麗菜誤字
-        '搞理菜'=>'高麗菜','高利菜'=>'高麗菜','高力菜'=>'高麗菜','告麗菜'=>'高麗菜','高丽菜'=>'高麗菜',
-    ]);
-    $customerIds = [];
-    $customerText = preg_replace_callback('/(?<![A-Za-z0-9])C\s*([零〇一二兩三四五六七八九十百千]+)/iu',
-        fn($match) => 'C' . str_pad((string)(int)voiceNumber($match[1]), 2, '0', STR_PAD_LEFT), $text);
-    $customerText = preg_replace('/(\bC)\s+(?=\d)/iu', '$1', $customerText);
-    foreach ($customers as $customer) {
-        $id = $customer['customer_id'];
-        $name = preg_replace('/[（(]虛構[）)]$/u', '', $customer['display_name']);
-        if (preg_match('/(?<![A-Z0-9])' . preg_quote($id, '/') . '(?![A-Z0-9])/i', $customerText)
-            || ($name && str_contains($text, $name))) $customerIds[] = $id;
-    }
-    $customer = count($customerIds) === 1 ? $customerIds[0] : null;
-    $customerCandidates = $customerIds ? [] : voiceCustomerCandidates($text, $customers);
+const VOICE_NUMBER = '(?:\d+(?:\.\d+)?|[零〇一二兩三四五六七八九十百千]+(?:點[零〇一二兩三四五六七八九]+)?)';
 
-    $number = '(?:\d+(?:\.\d+)?|[零〇一二兩三四五六七八九十百千]+(?:點[零〇一二兩三四五六七八九]+)?)';
+/**
+ * 逐字稿裡出現的品名；較長的品名優先（「葡萄柚」不會同時算成「葡萄」，「地瓜葉」不會算成「地瓜」）。
+ */
+function voiceProductNames(string $text, array $products): array {
+    $names = array_values(array_unique(array_column(array_values(array_filter($products,
+        fn($p) => str_contains($text, $p['name']))), 'name')));
+    usort($names, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+    $found = [];
+    foreach ($names as $name) {
+        if (!str_contains($text, $name)) continue;
+        $found[] = $name;
+        $text = str_replace($name, '＃', $text);
+    }
+    return $found;
+}
+
+/**
+ * 一段文字裡的單一品項：品名＋包裝規格＋數量（多個品名時商品與數量留空）。
+ */
+function extractVoiceItem(string $text, array $products): array {
+    $names = voiceProductNames($text, $products);
+    $number = VOICE_NUMBER;
     $kg = '(?:kg|公斤)';
     $scalePattern = '/每\s*(箱|袋)\s*(' . $number . ')\s*' . $kg
         . '|(' . $number . ')\s*' . $kg . '\s*(?:[／\/]\s*(箱|袋)|裝)/iu';
     // 「一箱高麗菜3kg」「高麗菜五公斤」：只提到一個品名、一個公斤數，且剛好是該品名某個包裝規格時，當成包裝規格。
     if (!preg_match($scalePattern, $text)) {
-        $namedFixed = array_values(array_filter($products, fn($p) => str_contains($text, $p['name'])
+        $namedFixed = array_values(array_filter($products, fn($p) => in_array($p['name'], $names, true)
             && $p['conversion_mode'] === 'fixed' && (float)$p['kg_per_unit'] > 0));
         $kgPattern = '/(' . $number . ')\s*' . $kg . '(?!\s*(?:裝|[／\/]))/iu';
         if (count(array_unique(array_column($namedFixed, 'name'))) === 1
@@ -134,8 +136,7 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
     }
 
     // Match the catalog; avoid choosing between two pack sizes or multiple products.
-    $named = array_values(array_filter($products, fn($p) => str_contains($text, $p['name'])));
-    $names = array_unique(array_column($named, 'name'));
+    $named = array_values(array_filter($products, fn($p) => in_array($p['name'], $names, true)));
     if (count($names) === 1 && $specKg !== null) {
         $named = array_values(array_filter($named, fn($p) => $p['conversion_mode'] === 'fixed'
             && (float)$p['kg_per_unit'] === $specKg && (!$specUnit || $p['source_unit'] === $specUnit)));
@@ -155,18 +156,111 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
             $weight = $amounts['公斤'][0];
         }
     }
+    return ['product' => $product, 'quantity' => $quantity, 'unit' => $unit, 'weight' => $weight,
+        'names' => $names, 'text' => $text];
+}
+
+function voiceLine(array $item): array {
+    $product = $item['product'];
+    return ['sku_id' => $product['sku_id'] ?? null, 'name' => $product['name'] ?? ($item['names'][0] ?? null),
+        'quantity' => $item['quantity'], 'source_unit' => $item['unit'], 'weight_kg' => $item['weight'],
+        'product_unit' => $product['source_unit'] ?? null,
+        'actual_weight' => ($product['conversion_mode'] ?? '') === 'actual_weight'];
+}
+
+/**
+ * 多品項：用「和、跟、還有、以及、、、，、換行」等切段，每段各自擷取品名＋包裝規格＋數量。
+ * 只有數量、沒有品名的片段（「菠菜，兩箱」）併到前一個還沒聽到數量的品項；同一商品出現兩次就合併數量。
+ */
+function extractVoiceLines(string $text, array $products): array {
+    $parts = preg_split('/還有|以及|另外|再來|加上|和|跟|[、，,；;。！!？?\n\r]/u', $text);
+    $amountPattern = '/' . VOICE_NUMBER . '\s*(?:箱|袋|kg|公斤)/iu';
+    $segments = [];
+    $carry = '';
+    foreach ($parts as $part) {
+        $part = trim($part);
+        if ($part === '') continue;
+        $hasAmount = (bool)preg_match($amountPattern, $part);
+        if (voiceProductNames($part, $products)) {
+            $segments[] = ['text' => $carry . $part, 'amount' => $hasAmount || $carry !== ''];
+            $carry = '';
+        } elseif ($hasAmount) {
+            $last = array_key_last($segments);
+            if ($last !== null && !$segments[$last]['amount']) {
+                $segments[$last]['text'] .= ' ' . $part;
+                $segments[$last]['amount'] = true;
+            } else {
+                $carry .= $part . ' ';
+            }
+        }
+    }
+    $lines = [];
+    foreach ($segments as $segment) {
+        $line = voiceLine(extractVoiceItem($segment['text'], $products));
+        foreach ($lines as &$existing) {
+            if ($line['sku_id'] && $existing['sku_id'] === $line['sku_id'] && $existing['source_unit'] === $line['source_unit']
+                && $existing['quantity'] !== null && $line['quantity'] !== null) {
+                $existing['quantity'] += $line['quantity'];
+                if ($existing['weight_kg'] !== null && $line['weight_kg'] !== null) $existing['weight_kg'] += $line['weight_kg'];
+                continue 2;
+            }
+        }
+        unset($existing);
+        $lines[] = $line;
+    }
+    return $lines;
+}
+
+function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, array $customers, array $products): array {
+    $text = strtr(mb_convert_kana($transcript, 'as'), [
+        '两'=>'兩','号'=>'號','后'=>'後','点'=>'點','装'=>'裝','单'=>'單','丽'=>'麗','萝'=>'蘿','卜'=>'蔔',
+        '蒸饭'=>'蒸飯','雾'=>'霧','马铃薯'=>'馬鈴薯','凤梨'=>'鳳梨','芦花'=>'蘆花','黄瓜'=>'黃瓜',
+        '龙果'=>'龍果','青葱'=>'青蔥','柠檬'=>'檸檬','包心菜'=>'高麗菜',
+        // 語音辨識常見的高麗菜誤字
+        '搞理菜'=>'高麗菜','高利菜'=>'高麗菜','高力菜'=>'高麗菜','告麗菜'=>'高麗菜','高丽菜'=>'高麗菜',
+    ]);
+    $customerIds = [];
+    $customerText = preg_replace_callback('/(?<![A-Za-z0-9])C\s*([零〇一二兩三四五六七八九十百千]+)/iu',
+        fn($match) => 'C' . str_pad((string)(int)voiceNumber($match[1]), 2, '0', STR_PAD_LEFT), $text);
+    $customerText = preg_replace('/(\bC)\s+(?=\d)/iu', '$1', $customerText);
+    foreach ($customers as $customer) {
+        $id = $customer['customer_id'];
+        $name = preg_replace('/[（(]虛構[）)]$/u', '', $customer['display_name']);
+        if (preg_match('/(?<![A-Z0-9])' . preg_quote($id, '/') . '(?![A-Z0-9])/i', $customerText)
+            || ($name && str_contains($text, $name))) $customerIds[] = $id;
+    }
+    $customer = count($customerIds) === 1 ? $customerIds[0] : null;
+    $customerCandidates = $customerIds ? [] : voiceCustomerCandidates($text, $customers);
+
+    $number = VOICE_NUMBER;
+    $item = extractVoiceItem($text, $products);
+    ['product' => $product, 'quantity' => $quantity, 'unit' => $unit, 'weight' => $weight, 'names' => $names] = $item;
     $date = extractVoiceDate($text, $number, $callDate);
     $notes = [];
     if (!$customer) $notes[] = '確認客戶代碼或店名' . ($customerCandidates
         ? '（可能是：' . implode('、', array_map(fn($row) => $row['customer_id'] . ' ' . $row['name'], $customerCandidates)) . '）' : '');
-    if (count($names) > 1) $notes[] = '聽到多個品項，請逐項核對';
-    elseif (!$product) $notes[] = '確認商品與包裝規格';
-    if (!$quantity || ($product && $unit !== $product['source_unit'])) $notes[] = '確認訂購數量與單位';
-    if ($product && $product['conversion_mode'] === 'actual_weight' && !$weight) $notes[] = '確認實秤公斤數';
+    if (count($names) > 1) {
+        // 多品項：逐項擷取，舊的單一欄位維持空白，明細放在 lines。
+        $lines = extractVoiceLines($text, $products);
+        $notes[] = '聽到多個品項，請逐項核對';
+        foreach ($lines as $index => $line) {
+            $label = '第' . ($index + 1) . '項' . ($line['name'] ? '（' . $line['name'] . '）' : '');
+            if (!$line['sku_id']) $notes[] = $label . '確認商品與包裝規格';
+            elseif (!$line['quantity'] || $line['source_unit'] !== $line['product_unit']) $notes[] = $label . '確認數量與單位';
+            elseif ($line['actual_weight'] && !$line['weight_kg']) $notes[] = $label . '確認實秤公斤數';
+        }
+    } else {
+        if (!$product) $notes[] = '確認商品與包裝規格';
+        if (!$quantity || ($product && $unit !== $product['source_unit'])) $notes[] = '確認訂購數量與單位';
+        if ($product && $product['conversion_mode'] === 'actual_weight' && !$weight) $notes[] = '確認實秤公斤數';
+        $lines = $product || $quantity ? [voiceLine($item)] : [];
+    }
     if (!$date) $notes[] = '確認交貨日期';
     return [
         'customer_id'=>$customer, 'sku_id'=>$product['sku_id'] ?? null, 'quantity'=>$quantity, 'source_unit'=>$unit,
         'weight_kg'=>$weight, 'delivery_date'=>$date, 'customer_candidates'=>array_column($customerCandidates, 'customer_id'),
+        'lines'=>array_map(fn($line) => array_intersect_key($line,
+            array_flip(['sku_id', 'name', 'quantity', 'source_unit', 'weight_kg'])), $lines),
         'review_note'=>$notes ? '待人工核對：' . implode('、', $notes) . '。' : '已擷取主要欄位，請對照逐字稿確認。',
     ];
 }

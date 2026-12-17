@@ -511,3 +511,33 @@
 .fax-order-details li { margin-block: .35rem; }
 
 #voiceAudio { width: 100%; margin-top: 8px; }
+
+/* 多品項訂單：覆核表單的商品明細列、出貨的逐項核對 */
+.order-lines { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 10px; margin: 0 0 10px; min-width: 0; }
+.order-lines legend { padding-inline: 6px; font-size: 13px; font-weight: 700; color: var(--green); }
+.order-line-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.order-line { display: grid; grid-template-columns: 22px minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 10px; align-items: start; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.order-line:last-child { border-bottom: 0; padding-bottom: 0; }
+.order-line-no { margin-top: 26px; width: 22px; height: 22px; border-radius: 50%; background: #e8f3e9; color: #23543c; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.order-line .line-remove { margin-top: 24px; font-size: 13px; }
+.order-line .line-weight-field[hidden] + .line-remove { grid-column: 5; }
+.order-date { grid-template-columns: minmax(0, 1fr); max-width: 320px; }
+.ship-lines { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.ship-line { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfdfa; }
+.ship-line.ok { border-color: #8cbf9f; background: #f1f8f2; }
+.ship-line h4 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.ship-line .caption { margin: 0 0 6px; }
+.ship-line .fields { grid-template-columns: 1fr 1fr 1fr; }
+.ship-line .actions { margin: 4px 0 6px; gap: 6px; }
+.ship-line-state { font-size: 13px; font-weight: 650; color: #52665b; }
+.ship-line.ok .ship-line-state { color: #245c44; }
+.ship-line-state.error { color: #a02e23; }
+@media (max-width: 650px) {
+  .order-line { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .order-line > label { grid-column: 2 / 4; }
+  .order-line .line-sku-field { grid-column: 2 / 3; }
+  .order-line .line-remove, .order-line .line-weight-field[hidden] + .line-remove { grid-column: 3; grid-row: 1; }
+  .order-line-no { grid-row: 1; }
+  .order-date { max-width: none; }
+  .ship-line .fields { grid-template-columns: 1fr; }
+}
