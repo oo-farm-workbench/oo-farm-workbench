@@ -17,6 +17,8 @@ services:
       - ./f-group-mysql/line-inbox.sql:/docker-entrypoint-initdb.d/06-line-inbox.sql:ro
       - ./f-group-mysql/phone-inbox.sql:/docker-entrypoint-initdb.d/07-phone-inbox.sql:ro
       - ./f-group-mysql/line-audio-jobs.sql:/docker-entrypoint-initdb.d/08-line-audio-jobs.sql:ro
+      - ./f-group-mysql/migrations/011-product-unit-price.sql:/docker-entrypoint-initdb.d/09-product-unit-price.sql:ro
+      - ./datasets/product-prices-demo.sql:/docker-entrypoint-initdb.d/10-product-prices-demo.sql:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s

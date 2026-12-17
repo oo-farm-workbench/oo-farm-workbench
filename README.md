@@ -44,6 +44,12 @@ docker compose --profile db-tools down -v
 
 `down -v` 會刪除資料卷（含所有操作紀錄），`.env` 保留不動。
 
+## 商品售價
+
+`products.unit_price` 儲存新台幣單價，最多兩位小數。`NULL` 表示未定價。固定包裝依 `source_unit` 按箱或袋計價，散裝及實秤商品按公斤計價。例如白蘿蔔按箱訂購，售價按實秤公斤計算。
+
+新建的本機 Compose 資料庫會自動載入 48 筆示範價，僅供展示。既有資料庫請在 phpMyAdmin 選取工作台資料庫後匯入 [011-product-unit-price.sql](f-group-mysql/migrations/011-product-unit-price.sql)，不需要重建資料庫。只有示範環境需要填入範例價格時，再匯入 [product-prices-demo.sql](datasets/product-prices-demo.sql)，已定價的商品會保留原價。修改資料庫售價不會自動更新 LINE 已上傳的圖片。
+
 ## 可操作的示範
 
 頁面依流程分成 ① 訂單覆核預留 → ② 進貨入庫 → ③ 揀貨出貨 → 庫存總覽，最上方的摘要列顯示待覆核、已預留、待出貨與庫存不足品項數。按鈕不能按時，下方會寫出原因。乾淨資料庫的高麗菜 5 kg／箱（SKU-A）現有 4 箱（20 kg）、已預留 0。
