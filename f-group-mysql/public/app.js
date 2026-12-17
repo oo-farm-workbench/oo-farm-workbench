@@ -20,6 +20,10 @@ const lineFriend = source => source.sender_code && lineFriendNames[source.sender
 // 已從待辦刪除的示範單（伺服器 demo_dismissed 表）。
 let dismissedDemo = new Set();
 let trash = [];
+// 關鍵字過濾掉的 LINE／電話訊息（lib/inbox-filter.php）
+let filtered = [];
+let filterKeywords = [];
+let filterKeywordsShown = null;
 const demoSources = () => inbox.sources.filter(source => !dismissedDemo.has(source.source_id));
 let customers = master.customers;
 let selected = line;
@@ -106,6 +110,8 @@ function loadState(state) {
   dismissedDemo = new Set(state.dismissed_demo ?? []);
   lineFriendNames = state.line_names ?? {};
   trash = state.trash ?? [];
+  filtered = state.filtered ?? [];
+  filterKeywords = state.filter_keywords ?? [];
   if (!selected.live && dismissedDemo.has(selected.source_id)) {
     reviewDirty = false;
     selected = demoSources()[0] ?? selected;
@@ -627,6 +633,58 @@ async function restoreSource(sourceId) {
   }
 }
 
+async function saveFilter(payload, message) {
+  reviewSaving = true;
+  render();
+  try {
+    await request(payload);
+    feedback(message);
+  } catch (error) {
+    feedback(error.message, true);
+  } finally {
+    reviewSaving = false;
+    render();
+  }
+}
+
+function renderFiltered() {
+  get("filterSummary").textContent = "🚫 已過濾 " + filtered.length + " 筆";
+  const input = get("filterKeywords");
+  const keywordText = filterKeywords.join("、");
+  // 使用者正在改的關鍵字不要被自動更新蓋掉
+  if (document.activeElement !== input && filterKeywordsShown !== keywordText) {
+    input.value = keywordText;
+    filterKeywordsShown = keywordText;
+  }
+  get("filterKeywordsSave").disabled = reviewSaving;
+  get("filterQueue").replaceChildren(...filtered.map(item => {
+    const row = document.createElement("li");
+    row.className = "trash-item";
+    const info = document.createElement("div");
+    const meta = document.createElement("small");
+    const who = item.sender_code && lineFriendNames[item.sender_code] ? "「" + lineFriendNames[item.sender_code] + "」" : "";
+    meta.textContent = (item.channel === "PHONE" ? (item.via === "LINE" ? "LINE 語音" : "電話") : "LINE") + who
+      + " · " + String(item.received_at).slice(5, 16) + " · 關鍵字「" + item.keyword + "」";
+    const text = document.createElement("strong");
+    const raw = item.raw_text ?? "";
+    text.textContent = raw.length > 60 ? raw.slice(0, 60) + "…" : raw;
+    info.append(meta, text);
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.className = "btn quiet trash-restore";
+    keep.textContent = "放回待辦";
+    keep.disabled = reviewSaving;
+    keep.addEventListener("click", () => saveFilter({action: "filter_keep", source: item.source_id}, "已放回接單待辦。"));
+    row.append(info, keep);
+    return row;
+  }));
+}
+
+get("filterKeywordsSave").addEventListener("click", () => {
+  filterKeywordsShown = null;
+  saveFilter({action: "filter_keywords", keywords: get("filterKeywords").value}, "已更新過濾關鍵字。");
+});
+
 function renderTrash() {
   get("trashBox").hidden = trash.length === 0;
   get("trashSummary").textContent = "🗑 垃圾桶 " + trash.length + " 筆（點開可復原）";
@@ -685,6 +743,7 @@ function renderQueues() {
   get("shippedSummary").textContent = "已出貨 " + shipped.length + " 筆（點開查看）";
   get("shippedQueue").replaceChildren(...shipped);
   renderTrash();
+  renderFiltered();
   const reservedCount = reserved.size + faxReservedOrders.length;
   get("reservedEmpty").hidden = reservedCount > 0;
   get("reservedCount").hidden = reservedCount === 0;

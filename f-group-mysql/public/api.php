@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/workbench-bootstrap.php';
 require_once __DIR__ . '/voice-order-fields.php';
 require_once dirname(__DIR__) . '/lib/line-customer.php';
+require_once dirname(__DIR__) . '/lib/inbox-filter.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -181,6 +182,12 @@ function state(PDO $db): array {
     $linkBySender = array_column($lineLinks['links'], 'customer_id', 'sender_code');
     $lineSources = array_map(fn($s) => lineCustomerApplyLink($s, $linkBySender), $lineSources);
     $phoneSources = array_map(fn($s) => lineCustomerApplyLink($s, $linkBySender), $phoneSources);
+    // 關鍵字過濾（lib/inbox-filter.php）：菜單、價目表、測試等非訂單訊息改放「已過濾」。
+    $filterKeywords = inboxFilterKeywords($db);
+    $filterKept = inboxFilterKept($db);
+    $orderIds = array_flip(array_column($orders, 'id'));
+    [$lineSources, $filteredLine] = inboxFilterSplit($lineSources, 'LINE', $filterKeywords, $filterKept, $orderIds);
+    [$phoneSources, $filteredPhone] = inboxFilterSplit($phoneSources, 'PHONE', $filterKeywords, $filterKept, $orderIds);
     // LINE 傳來的圖片／PDF：處理中與失敗的列出來（保存好的直接出現在「已保存的傳真」清單）。
     $lineFileJobs = [];
     if ($db->query("SELECT 1 FROM information_schema.tables
@@ -218,6 +225,7 @@ function state(PDO $db): array {
         'line_broadcast' => lineBroadcastState($db),
         'dismissed_demo' => demoDismissed($db),
         'trash' => array_merge(inboxTrash($db, $dismissReady), demoTrash($db)),
+        'filtered' => array_merge($filteredLine, $filteredPhone), 'filter_keywords' => $filterKeywords,
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
 }
 
@@ -434,6 +442,24 @@ try {
         $db->beginTransaction();
         lockWorkbenchInventory($db);
         postReceipt($db, $input);
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if (in_array($input['action'] ?? '', ['filter_keep', 'filter_keywords'], true)) {
+        // 「已過濾」：放回待辦，或修改過濾關鍵字。
+        inboxFilterTablesReady($db, true);
+        $db->beginTransaction();
+        if ($input['action'] === 'filter_keep') {
+            $source = $input['source'] ?? '';
+            if (!is_string($source) || !preg_match('/^SRC-(?:LINE-[a-f0-9]{26}|PHONE-[a-f0-9]{24})$/D', $source)) {
+                throw new DomainException('找不到這筆訊息。請重新讀取。');
+            }
+            $db->prepare("INSERT IGNORE INTO inbox_filter_keep (source_id) VALUES (?)")->execute([$source]);
+        } else {
+            inboxFilterSaveKeywords($db, $input['keywords'] ?? null);
+        }
         $snapshot = state($db);
         $db->commit();
         echo json_encode($snapshot, JSON_THROW_ON_ERROR);

@@ -550,3 +550,5 @@
   .order-date { max-width: none; }
   .ship-line .fields { grid-template-columns: 1fr; }
 }
+.filter-keywords { display: grid; gap: 6px; margin: 4px 0 10px; font-size: 13px; }
+.filter-keywords input { flex: 1; min-width: 0; }

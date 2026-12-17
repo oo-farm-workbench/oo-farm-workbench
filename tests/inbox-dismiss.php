@@ -28,10 +28,10 @@ $line = 'SRC-LINE-' . str_repeat('d', 26);
 $reserved = 'SRC-LINE-' . str_repeat('e', 26);
 $phone = 'SRC-PHONE-' . str_repeat('f', 24);
 $db->prepare("INSERT INTO line_inbox (message_id, source_id, sender_code, raw_text, received_at) VALUES (?, ?, 'TESTSENDER01', ?, NOW())")
-    ->execute(['dismiss-test-1', $line, '刪除測試：高麗菜 2 箱']);
+    ->execute(['dismiss-test-1', $line, '刪除驗證：高麗菜 2 箱']);
 $db->prepare("INSERT INTO line_inbox (message_id, source_id, sender_code, raw_text, received_at) VALUES (?, ?, 'TESTSENDER01', ?, NOW())")
-    ->execute(['dismiss-test-2', $reserved, '刪除測試：已預留']);
-$db->prepare("INSERT INTO phone_inbox (source_id, raw_text, call_date, received_at, review_note) VALUES (?, '刪除測試電話', CURDATE(), NOW(), '')")
+    ->execute(['dismiss-test-2', $reserved, '刪除驗證：已預留']);
+$db->prepare("INSERT INTO phone_inbox (source_id, raw_text, call_date, received_at, review_note) VALUES (?, '刪除驗證電話', CURDATE(), NOW(), '')")
     ->execute([$phone]);
 $customer = $db->query("SELECT customer_id FROM customers ORDER BY customer_id LIMIT 1")->fetchColumn();
 $db->prepare("INSERT INTO orders (order_id, source_id, customer_id, channel, received_date, status, delivery_date)
@@ -75,5 +75,5 @@ expectDismiss($code === 422, '不存在的來源不能刪');
 $row = $db->prepare("SELECT raw_text, dismissed_at FROM line_inbox WHERE source_id = ?");
 $row->execute([$line]);
 $row = $row->fetch();
-expectDismiss($row && $row['dismissed_at'] !== null && $row['raw_text'] === '刪除測試：高麗菜 2 箱', '原始訊息保留，只標記刪除');
+expectDismiss($row && $row['dismissed_at'] !== null && $row['raw_text'] === '刪除驗證：高麗菜 2 箱', '原始訊息保留，只標記刪除');
 $db->prepare("DELETE FROM orders WHERE order_id = ?")->execute(['ORD-' . $reserved]);
