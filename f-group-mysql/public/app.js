@@ -13,6 +13,10 @@ const drafts = {
 const docId = source => source === phone ? line.source_id : source.source_id;
 const orders = new Map();
 let liveSources = [];
+// LINE 好友名稱（sender_code => 顯示名稱）
+let lineFriendNames = {};
+const lineFriend = source => source.sender_code && lineFriendNames[source.sender_code]
+  ? "「" + lineFriendNames[source.sender_code] + "」" : "";
 // 已從待辦刪除的示範單（伺服器 demo_dismissed 表）。
 let dismissedDemo = new Set();
 let trash = [];
@@ -100,6 +104,7 @@ function loadState(state) {
   faxReservedOrders = state.fax_reserved_orders ?? [];
   if (!shownFaxOrders().some(order => order.order_id === selectedFaxOrderId)) selectedFaxOrderId = null;
   dismissedDemo = new Set(state.dismissed_demo ?? []);
+  lineFriendNames = state.line_names ?? {};
   trash = state.trash ?? [];
   if (!selected.live && dismissedDemo.has(selected.source_id)) {
     reviewDirty = false;
@@ -372,8 +377,8 @@ function sourceButton(source, reserved = false) {
   button.className = "source";
   button.setAttribute("aria-pressed", String(!selectedFaxOrderId && source === selected));
   const channel = document.createElement("small");
-  channel.textContent = source.live ? (source.via === "LINE" ? "LINE 語音 · " + source.received_at.slice(0, 16)
-    : source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE · " + source.received_at.slice(0, 16))
+  channel.textContent = source.live ? (source.via === "LINE" ? "LINE 語音" + lineFriend(source) + " · " + source.received_at.slice(0, 16)
+    : source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE" + lineFriend(source) + " · " + source.received_at.slice(0, 16))
     : ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真"})[source.channel];
   const original = document.createElement("strong");
   const raw = source.unsent_at ? "客戶已收回這則 LINE 訊息。" : source.raw_text;
@@ -733,7 +738,8 @@ function render() {
   const origin = isAudio && selected.via === "LINE" ? "LINE 語音 · " + selected.received_at.slice(0, 16)
     : isAudio ? "電話錄音 · " + selected.call_date
     : selected.live ? "LINE · " + selected.received_at.slice(0, 16) : selected.source_id;
-  const sender = selected.sender_code ? " · 聯絡代碼 " + selected.sender_code : "";
+  const sender = !selected.sender_code ? "" : lineFriendNames[selected.sender_code]
+    ? " · LINE 名稱「" + lineFriendNames[selected.sender_code] + "」" : " · 聯絡代碼 " + selected.sender_code;
   get("metadata").textContent = (customer?.display_name ?? "請選擇客戶") + " · " + origin + sender;
   get("original").textContent = selected.unsent_at ? "客戶已收回這則 LINE 訊息。" : selected.raw_text;
   const player = get("voiceAudio");

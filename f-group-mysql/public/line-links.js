@@ -4,6 +4,9 @@
 // 3. 「群發邀請綁定」：用 LINE broadcast 請既有好友回覆店名（api.php action=line_broadcast_invite，lib/line-broadcast.php）。
 let lineLinks = [];
 let lineLinkPending = [];
+// LINE 好友名稱（sender_code => 顯示名稱）；還沒抓到名稱的只顯示聯絡代碼。
+let lineNames = {};
+const lineWho = sender => lineNames[sender] ? "LINE「" + lineNames[sender] + "」" : "聯絡代碼 " + sender;
 let lineLinkCustomers = [];
 let lineLinkSelected = null;
 let lineLinkOrder = null;
@@ -81,7 +84,7 @@ function renderLineLinks() {
   get("lineLinkSummary").textContent = "🔗 LINE 帳號綁定 " + lineLinks.length + " 個"
     + (manual.length ? "（" + manual.length + " 個待人工確認）" : "");
   const pendingRows = lineLinkPending.map(item => lineLinkRow(item.sender_code,
-    (item.status === "manual" ? "待人工確認" : "等待客戶回覆店名") + " · 聯絡代碼 " + item.sender_code
+    (item.status === "manual" ? "待人工確認" : "等待客戶回覆店名") + " · " + lineWho(item.sender_code)
       + " · " + String(item.updated_at).slice(5, 16),
     item.last_text ? "客戶回覆：" + item.last_text : "尚未回覆", "",
     select => [lineLinkButton("綁定", () => {
@@ -91,7 +94,7 @@ function renderLineLinks() {
     }, false), ...(item.status === "manual" ? [lineLinkButton("略過", () =>
       saveLineLink({action:"line_unlink", sender_code:item.sender_code}, "已從待人工確認移除。"))] : [])]));
   const linkRows = lineLinks.map(link => lineLinkRow(link.sender_code,
-    "聯絡代碼 " + link.sender_code + " · " + (LINE_LINK_SOURCES[link.source] ?? link.source)
+    lineWho(link.sender_code) + " · " + (LINE_LINK_SOURCES[link.source] ?? link.source)
       + " · " + String(link.updated_at ?? link.confirmed_at).slice(5, 16),
     link.display_name + " · " + link.customer_id, link.customer_id,
     select => [lineLinkButton("改對應", () => {
@@ -99,7 +102,7 @@ function renderLineLinks() {
       saveLineLink({action:"line_link", sender_code:link.sender_code, customer_id:select.value},
         "已把這個 LINE 帳號改對應到 " + lineCustomerName(select.value) + "。");
     }), lineLinkButton("解除綁定", () => {
-      if (!window.confirm("確定要解除這個 LINE 帳號（" + link.sender_code + "）和「" + link.display_name
+      if (!window.confirm("確定要解除這個 LINE 帳號（" + (lineNames[link.sender_code] ?? link.sender_code) + "）和「" + link.display_name
         + "」的綁定？\n\n之後這個帳號的訂單不會再自動帶入客戶，已建立的訂單不受影響。")) return;
       saveLineLink({action:"line_unlink", sender_code:link.sender_code}, "已解除綁定。");
     })]));
@@ -194,6 +197,7 @@ async function sendLineBroadcast() {
 document.addEventListener("farm:state", ({detail}) => {
   lineLinks = detail.line_links ?? [];
   lineLinkPending = detail.line_link_pending ?? [];
+  lineNames = detail.line_names ?? {};
   lineLinkCustomers = detail.customers ?? [];
   lineBroadcast = detail.line_broadcast ?? null;
   lineLineReady = Boolean(detail.line_ready);

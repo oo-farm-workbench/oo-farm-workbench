@@ -360,3 +360,60 @@ function lineCustomerUnlink(PDO $db, string $sender): void {
         throw new DomainException('這個 LINE 帳號目前沒有綁定，可能已經解除了。請重新讀取。');
     }
 }
+
+/**
+ * LINE 好友名稱（顯示名稱）：webhook 收到事件時用 Get profile API 抓，存在 line_profiles（只存 sender_code 與名稱，不存 userId）。
+ * 名稱沒有或超過 LINE_PROFILE_REFRESH_DAYS 天才重抓；失敗只記 log。
+ */
+const LINE_PROFILE_REFRESH_DAYS = 3;
+
+function lineProfilesReady(PDO $db, bool $create = false): bool {
+    $exists = (bool)$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE()
+        AND table_name = 'line_profiles'")->fetchColumn();
+    if ($exists || !$create) return $exists;
+    $db->exec("CREATE TABLE IF NOT EXISTS line_profiles (
+        sender_code CHAR(12) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+        display_name VARCHAR(100) NOT NULL,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    return true;
+}
+
+function lineFetchDisplayName(string $userId): ?string {
+    $token = getenv('OO_FARM_LINE_CHANNEL_ACCESS_TOKEN');
+    if (!$token || !preg_match('/^U[0-9a-f]{32}$/D', $userId)) return null;
+    $base = rtrim(getenv('OO_FARM_LINE_API') ?: 'https://api.line.me', '/');
+    $curl = curl_init($base . '/v2/bot/profile/' . $userId);
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token],
+        CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 3, CURLOPT_FOLLOWLOCATION => false]);
+    $response = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    if ($response === false || $status !== 200) {
+        error_log('LINE profile failed: HTTP ' . $status);
+        return null;
+    }
+    $name = json_decode((string)$response, true)['displayName'] ?? null;
+    return is_string($name) && trim($name) !== '' ? mb_substr(trim($name), 0, 100) : null;
+}
+
+/** $users: sender_code => userId。只抓還沒有名稱或名稱過舊的。 */
+function lineRefreshProfiles(PDO $db, array $users): void {
+    if (!$users || !getenv('OO_FARM_LINE_CHANNEL_ACCESS_TOKEN')) return;
+    lineProfilesReady($db, true);
+    $fresh = $db->prepare("SELECT 1 FROM line_profiles WHERE sender_code = ?
+        AND updated_at >= NOW() - INTERVAL " . LINE_PROFILE_REFRESH_DAYS . " DAY");
+    $save = $db->prepare("INSERT INTO line_profiles (sender_code, display_name) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), updated_at = CURRENT_TIMESTAMP");
+    foreach (array_slice($users, 0, 10, true) as $sender => $userId) {
+        $fresh->execute([$sender]);
+        if ($fresh->fetchColumn()) continue;
+        $name = lineFetchDisplayName($userId);
+        if ($name !== null) $save->execute([$sender, $name]);
+    }
+}
+
+/** sender_code => LINE 好友名稱 */
+function lineProfileNames(PDO $db): array {
+    if (!lineProfilesReady($db)) return [];
+    return $db->query("SELECT sender_code, display_name FROM line_profiles")->fetchAll(PDO::FETCH_KEY_PAIR);
+}

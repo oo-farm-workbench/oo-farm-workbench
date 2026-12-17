@@ -42,6 +42,8 @@ $fileJobs = [];
 $unsentIds = [];
 // 加好友綁定客戶（lib/line-customer.php）：follow／unfollow 與文字訊息依序交給綁定流程。
 $linkEvents = [];
+// LINE 好友名稱：sender_code => userId（只在記憶體，用來抓顯示名稱，不存 userId）
+$profileUsers = [];
 $taipei = new DateTimeZone('Asia/Taipei');
 foreach ($payload['events'] as $event) {
     if (($event['source']['type'] ?? null) !== 'user') continue;
@@ -50,6 +52,8 @@ foreach ($payload['events'] as $event) {
     $receivedAt = (new DateTimeImmutable('@' . intdiv($timestamp, 1000)))
         ->setTimezone($taipei)->format('Y-m-d H:i:s');
     $type = $event['type'] ?? '';
+    $eventUser = $event['source']['userId'] ?? null;
+    if (is_string($eventUser) && $type !== 'unfollow') $profileUsers[substr(hash('sha256', $eventUser), 0, 12)] = $eventUser;
     if ($type === 'message' && ($event['message']['type'] ?? null) === 'text') {
         $id = $event['message']['id'] ?? null;
         $text = $event['message']['text'] ?? null;
@@ -196,13 +200,24 @@ try {
     http_response_code(503);
 }
 // 綁定對話的回覆（replyToken 一次有效）：資料寫完才送，失敗只記 log，不影響回給 LINE 的狀態碼。
-if ($replies) {
+if ($replies || $profileUsers) {
     if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+}
+if ($replies) {
     foreach ($replies as [$replyToken, $replyText]) {
         try {
             lineReply($replyToken, $replyText);
         } catch (Throwable $e) {
             error_log('LINE reply failed: ' . $e->getMessage());
         }
+    }
+}
+// LINE 好友名稱：沒有或過舊才向 LINE 查，失敗只記 log。
+if ($profileUsers && is_file(dirname(__DIR__) . '/lib/line-customer.php')) {
+    require_once dirname(__DIR__) . '/lib/line-customer.php';
+    try {
+        lineRefreshProfiles($db ?? connectFarmDatabase(), $profileUsers);
+    } catch (Throwable $e) {
+        error_log('LINE profile refresh failed: ' . $e->getMessage());
     }
 }

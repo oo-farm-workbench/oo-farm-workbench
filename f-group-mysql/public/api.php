@@ -214,6 +214,7 @@ function state(PDO $db): array {
         'line_audio_jobs' => $lineAudioJobs,
         'line_file_jobs' => $lineFileJobs,
         'line_links' => $lineLinks['links'], 'line_link_pending' => $lineLinks['pending'],
+        'line_names' => (object)lineProfileNames($db),
         'line_broadcast' => lineBroadcastState($db),
         'dismissed_demo' => demoDismissed($db),
         'trash' => array_merge(inboxTrash($db, $dismissReady), demoTrash($db)),

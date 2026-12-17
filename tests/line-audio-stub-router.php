@@ -56,6 +56,15 @@ if ($path === '/v2/bot/message/broadcast' && $_SERVER['REQUEST_METHOD'] === 'POS
     echo $reply;
     exit;
 }
+// 模擬 LINE Get profile：U 開頭 32 碼 hex 回「測試好友-<前 4 碼>」；Uffff… 回 404
+if (preg_match('#^/v2/bot/profile/(U[0-9a-f]{32})$#', $path, $m)) {
+    if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test-access-token') { http_response_code(401); exit; }
+    file_put_contents('/tmp/line-profile-calls.log', $m[1] . "\n", FILE_APPEND);
+    header('Content-Type: application/json');
+    if (str_starts_with($m[1], 'Uffff')) { http_response_code(404); echo '{"message":"Not found"}'; exit; }
+    echo json_encode(['userId' => $m[1], 'displayName' => '測試好友-' . substr($m[1], 1, 4)], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 if ($path === '/inference' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $ok = isset($_FILES['file']) && $_FILES['file']['error'] === UPLOAD_ERR_OK && $_FILES['file']['size'] > 0;
     file_put_contents($calls, 'inference ' . ($ok ? $_FILES['file']['size'] : 'missing') . "\n", FILE_APPEND);
