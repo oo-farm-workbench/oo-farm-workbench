@@ -196,8 +196,12 @@
   // 帳務：分頁切換時同步網址與選單；模組沒開時隱藏帳務群組
   const ledger = byId("accountingLedger");
   const accountingGroup = nav.querySelector('[data-group="accounting"]');
+  // 帳務模組沒開時只隱藏帳本相關項目；收款資訊、月銷售不需要帳務模組，一直顯示
   function syncAccounting() {
-    accountingGroup.hidden = ledger.hidden;
+    for (const route of Object.keys(ACC_TABS)) {
+      const link = linkFor(route);
+      if (link) link.hidden = ledger.hidden;
+    }
     byId("accountingEmpty").hidden = !ledger.hidden;
   }
   new MutationObserver(syncAccounting).observe(ledger, {attributes: true, attributeFilter: ["hidden"]});

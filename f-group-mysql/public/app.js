@@ -16,6 +16,9 @@ let liveSources = [];
 // 來源分類：電話（模擬電話錄音逐字稿）、LINE 文字、LINE 語音、傳真；各來源頁與「訂單覆核」篩選共用。
 const SOURCE_KINDS = {phone: "電話", line: "LINE", voice: "LINE 語音", fax: "傳真"};
 let queueSourceFilter = "all";
+// 第二階段：客戶送貨地址、草稿合併／拆開、客戶確認
+let customerAddressMap = {};
+let draftSplits = new Set();
 let lineAudioJobList = [];
 function sourceKind(source) {
   if (!source.live) return ({LINE: "line", PHONE: "phone", FAX: "fax"})[source.channel] ?? "line";
@@ -156,6 +159,8 @@ function loadState(state) {
     : "LINE 尚未連線。工作台會自動更新待辦。";
   const audioJobs = state.line_audio_jobs ?? [];
   lineAudioJobList = audioJobs;
+  customerAddressMap = state.customer_addresses ?? {};
+  draftSplits = new Set(state.draft_splits ?? []);
   const audioWaiting = audioJobs.filter(job => job.status !== "failed").length;
   const audioFailed = audioJobs.filter(job => job.status === "failed");
   if (audioWaiting) get("lineStatus").textContent += " LINE 語音轉文字中：" + audioWaiting + " 則。";
@@ -414,6 +419,13 @@ function sourceButton(source, reserved = false) {
   original.textContent = raw.length > 100 ? raw.slice(0, 100) + "…" : raw;
   const status = statusOf(source);
   channel.prepend(statusBadge(status), " ", sourceTag(sourceKind(source)), " ");
+  if (source.merged_count > 1) channel.append(" · 合併 " + source.merged_count + " 則");
+  if (source.customer_confirmed_at) {
+    const ok = document.createElement("span");
+    ok.className = "confirm-tag" + (source.changed_after_confirm ? " stale" : "");
+    ok.textContent = source.changed_after_confirm ? "客戶確認後有修正" : "✓ 客戶已確認";
+    channel.append(" ", ok);
+  }
   if (source === phone && status === "pending" && orders.get(docId(phone))?.status === "reserved") {
     channel.append(" · 尚未套用");
   }
@@ -637,7 +649,10 @@ async function dismissSource(source) {
   reviewSaving = true;
   render();
   try {
-    await request({action: "dismiss", source: source.source_id});
+    // 合併的草稿：同一筆的每則訊息都刪除
+    for (const member of source.merged_sources ?? [{source_id: source.source_id}]) {
+      await request({action: "dismiss", source: member.source_id});
+    }
     feedback("已從待辦刪除這筆訂單。");
   } catch (error) {
     feedback(error.message, true);
@@ -934,6 +949,7 @@ function render() {
     }
   }
   get("original").textContent = selected.unsent_at ? "客戶已收回這則 LINE 訊息。" : selected.raw_text;
+  renderDraftInfo(order);
   const player = get("voiceAudio");
   const audioUrl = isAudio && Number(selected.has_audio) ? "voice-audio.php?source_id=" + encodeURIComponent(selected.source_id) : "";
   player.hidden = !audioUrl;
@@ -965,6 +981,8 @@ function render() {
     setLines(draftLines(draft));
     get("date").value = draft.date ?? "";
   }
+  if (!reviewDirty) renderAddress(order, true);
+  else renderAddress(order, false);
   updateFields();
   renderStock();
   renderSummary();
@@ -1031,6 +1049,96 @@ get("review").addEventListener("input", () => {
   reviewDirty = true;
   updateAvailability();
 });
+// 合併的 LINE 訊息（可展開原文、從某一則拆開）與客戶「確認」狀態
+function renderDraftInfo(order) {
+  const box = get("draftInfo");
+  box.replaceChildren();
+  const pending = order?.status !== "reserved" && order?.status !== "shipped";
+  if (selected.customer_confirmed_at) {
+    const ok = document.createElement("p");
+    ok.className = "confirm-tag" + (selected.changed_after_confirm ? " stale" : "");
+    ok.textContent = selected.changed_after_confirm
+      ? "客戶曾回覆「確認」（" + String(selected.customer_confirmed_at).slice(5, 16) + "），之後又傳了修正，請再核對。"
+      : "✓ 客戶已確認（" + String(selected.customer_confirmed_at).slice(5, 16) + " 回覆「確認」）";
+    box.append(ok);
+  }
+  if (selected.merged_count > 1) {
+    const details = document.createElement("details");
+    details.className = "merged-box";
+    const summary = document.createElement("summary");
+    summary.textContent = "合併 " + selected.merged_count + " 則訊息（點開看原文）";
+    const list = document.createElement("ol");
+    selected.merged_sources.forEach((member, index) => {
+      const item = document.createElement("li");
+      const when = document.createElement("small");
+      when.textContent = String(member.received_at).slice(5, 16) + " ";
+      const text = document.createElement("span");
+      text.textContent = member.raw_text ?? "";
+      item.append(when, text);
+      if (index > 0 && pending && selected.live) {
+        const split = document.createElement("button");
+        split.type = "button";
+        split.className = "btn-link";
+        split.textContent = "從這則拆開成另一筆";
+        split.addEventListener("click", () => saveFilter({action: "draft_split", source: member.source_id}, "已拆開，從這則起變成另一筆待覆核。"));
+        item.append(" ", split);
+      }
+      list.append(item);
+    });
+    details.append(summary, list);
+    box.append(details);
+  }
+  if (selected.live && draftSplits.has(selected.source_id) && pending) {
+    const undo = document.createElement("button");
+    undo.type = "button";
+    undo.className = "btn-link";
+    undo.textContent = "這筆是手動拆開的，改回與前一則合併";
+    undo.addEventListener("click", () => saveFilter({action: "draft_unsplit", source: selected.source_id}, "已改回合併。"));
+    box.append(undo);
+  }
+  box.hidden = !box.childElementCount;
+}
+// 送貨地址：客戶主檔的地址（預設排第一）或手動輸入；訂單已有地址就顯示訂單的
+function reviewCustomerId(order) {
+  return get("orderCustomer").value || order?.customer_id || selected.customer_id || "";
+}
+function renderAddress(order, reset) {
+  const field = get("orderAddressField");
+  field.hidden = Boolean(selectedFaxOrderId);
+  const customer = reviewCustomerId(order);
+  const list = customerAddressMap[customer] ?? [];
+  const select = get("orderAddress");
+  const text = get("orderAddressText");
+  const previous = select.value;
+  select.replaceChildren(...list.map(address => new Option((address.label ? address.label + "：" : "") + address.address
+    + (address.is_default ? "（預設）" : ""), String(address.address_id))), new Option("其他地址（手動輸入）", "manual"));
+  if (reset) {
+    const typed = order?.delivery_address_id ? null : order?.delivery_address ?? selected.delivery_address_text ?? null;
+    if (order?.delivery_address_id && list.some(a => a.address_id === order.delivery_address_id)) select.value = String(order.delivery_address_id);
+    else if (typed) { select.value = "manual"; text.value = typed; }
+    else if (list.length) select.value = String(list[0].address_id);
+    else { select.value = "manual"; text.value = ""; }
+  } else if ([...select.options].some(o => o.value === previous)) {
+    select.value = previous;
+  }
+  text.hidden = select.value !== "manual";
+  const locked = order?.status === "shipped" || !!selected.unsent_at;
+  select.disabled = text.disabled = locked;
+  get("orderAddressHint").textContent = !customer ? "先選客戶，才會列出客戶的送貨地址。"
+    : list.length ? (selected.delivery_address_text && select.value !== "manual" ? "客戶訊息寫的地址：" + selected.delivery_address_text : "")
+    : "這位客戶還沒有存送貨地址，可以手動輸入，或到「設定 › 客戶送貨地址」新增。";
+}
+function addressPayload() {
+  const value = get("orderAddress").value;
+  return value === "manual" ? {delivery_address: get("orderAddressText").value.trim()} : value ? {delivery_address_id: Number(value)} : {};
+}
+get("orderAddress").addEventListener("change", () => {
+  reviewDirty = true;
+  get("orderAddressText").hidden = get("orderAddress").value !== "manual";
+  if (get("orderAddress").value === "manual") get("orderAddressText").focus();
+});
+get("orderCustomer").addEventListener("change", () => renderAddress(orders.get(docId(selected)), true));
+
 async function save(data, message) {
   if (reviewSaving || (data.action === "reserve" && get("confirm").disabled)) return;
   reviewSaving = true;
@@ -1078,7 +1186,8 @@ get("review").addEventListener("submit", event => {
     lines:rows.map(row => {
       const {sku, quantity, weight} = rowFields(row);
       return {sku:sku.value, quantity:quantity.value, weight:weight.disabled ? "" : weight.value};
-    }), pricing:accounting.pricing()}, "已將預留寫入資料庫。");
+    }), pricing:accounting.pricing(), ...addressPayload(),
+    merged_sources:(selected.merged_sources ?? []).map(member => member.source_id)}, "已將預留寫入資料庫。");
 });
 get("cancel").addEventListener("click", () => save({action:"cancel"}, "已取消訂單並釋放預留。"));
 function reloadStatus(message, error = false) {

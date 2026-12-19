@@ -43,7 +43,8 @@ expectFilter(!inboxFilterIsBindingReply('我要青禾的菜', $customers), '店�
 $db = connectFarmDatabase();
 $db->exec("DROP TABLE IF EXISTS inbox_filter_keywords");
 $db->exec("DROP TABLE IF EXISTS inbox_filter_keep");
-$add = $db->prepare("INSERT INTO line_inbox (message_id, source_id, sender_code, raw_text, received_at) VALUES (?, ?, 'aaaaaaaaaaaa', ?, NOW())");
+// 每則用不同的 LINE 聯絡代碼，避免同一位客戶連續訊息被合併成一筆草稿（合併另有 tests/phase2-drafts.php）
+$add = $db->prepare("INSERT INTO line_inbox (message_id, source_id, sender_code, raw_text, received_at) VALUES (?, ?, ?, ?, NOW())");
 $cases = [
     // [訊息, 預期：keep／keyword／binding_reply／no_order]
     'menu' => ['請問有菜單嗎？', 'keyword'],
@@ -70,7 +71,7 @@ $ids = [];
 $i = 0;
 foreach ($cases as $key => [$text]) {
     $ids[$key] = 'SRC-LINE-' . substr(hash('sha256', 'filter-' . $key), 0, 26);
-    $add->execute(['filter-' . $key, $ids[$key], $text]);
+    $add->execute(['filter-' . $key, $ids[$key], substr(hash('sha256', 'sender-' . $key), 0, 12), $text]);
 }
 $queueIds = fn(array $s) => array_column($s['line_sources'], 'source_id');
 $filteredBy = fn(array $s) => array_column($s['filtered'], null, 'source_id');

@@ -282,7 +282,7 @@ function shipmentCheck() {
   get("shipDemo").hidden = !lines.some(item => shippingSamples[item.sku]);
   get("shipDemo").textContent = multi ? "用範例標籤當整單照片" : "試掃這張訂單的範例標籤";
   get("shipExpected").textContent = order ? lines.map((item, index) => (multi ? (index + 1) + ". " : "") + lineText(item)).join("；")
-    : "目前沒有已預留的訂單。";
+    + "　送貨地址：" + (order.address ?? "未指定（請向客戶確認）") : "目前沒有已預留的訂單。";
   get("shipScanned").textContent = scanned
     ? ([...products.values()].find(item => item.barcode === scanned)?.name ?? "未知商品") + " · " + scanned
     : "尚未讀到商品條碼";
@@ -328,12 +328,16 @@ function shipmentCheck() {
 
 document.addEventListener("farm:state", event => {
   const previous = shipOrder.value;
-  const normalize = (id, lines, fax, number) => ({id, fax, number, status:"reserved", lines:lines.map(item => ({line_no:Number(item.line_no),
+  // 送貨地址：訂單選的地址，沒有就用客戶預設地址（傳真單）
+  const addressBook = event.detail.customer_addresses ?? {};
+  const addressOf = order => order.delivery_address ?? (addressBook[order.customer_id]?.[0]
+    ? addressBook[order.customer_id][0].address + "（客戶預設）" : null);
+  const normalize = (id, lines, fax, number, address = null) => ({id, fax, number, address, status:"reserved", lines:lines.map(item => ({line_no:Number(item.line_no),
     sku:item.sku ?? item.sku_id, quantity:item.quantity, quantity_kg:item.quantity_kg}))});
   const reserved = [
     ...event.detail.orders.filter(order => order.status === "reserved")
-      .map(order => normalize(order.id, order.lines ?? [{line_no:1, ...order}], false, order.order_no)),
-    ...(event.detail.fax_reserved_orders ?? []).map(order => normalize(order.source_id, order.lines, true, order.order_no)),
+      .map(order => normalize(order.id, order.lines ?? [{line_no:1, ...order}], false, order.order_no, addressOf(order))),
+    ...(event.detail.fax_reserved_orders ?? []).map(order => normalize(order.source_id, order.lines, true, order.order_no, addressOf(order))),
   ];
   shipOrders.clear();
   for (const order of reserved) shipOrders.set(order.id, order);
@@ -364,7 +368,7 @@ document.addEventListener("farm:state", event => {
     photo.textContent = "查看佐證照片";
     entry.append((rows[0].order_no ?? orderId) + " · " + rows.map(shipment => display(shipment.sku_id) + " · " +
       Number(shipment.quantity_kg) + " kg · 批次 " + shipment.lot_reference).join("；") + " · " +
-      rows[0].operator_name + " · " + rows[0].shipped_at + "　", photo);
+      rows[0].operator_name + " · " + rows[0].shipped_at + (rows[0].delivery_address ? " · 送 " + rows[0].delivery_address : "") + "　", photo);
     return entry;
   });
   if (!history.length) {

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/workbench-bootstrap.php';
 require_once dirname(__DIR__) . '/lib/order-notify.php';
+require_once dirname(__DIR__) . '/lib/order-drafts.php';
 
 header('Cache-Control: no-store');
 header('Content-Type: application/json; charset=utf-8');
@@ -137,6 +138,7 @@ try {
     if ($messages || $audioJobs || $fileJobs) {
         $db ??= connectFarmDatabase();
         orderNotifyReady($db, true);
+        orderDraftsReady($db, true);
         foreach ($profileUsers as $sender => $user) orderTargetSave($db, $sender, $user);
         $insert = $db->prepare("INSERT INTO line_inbox
             (message_id, source_id, sender_code, raw_text, received_at, unsent_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -144,10 +146,43 @@ try {
                 sender_code = IF(VALUES(unsent_at) IS NOT NULL, NULL, sender_code),
                 unsent_at = COALESCE(unsent_at, VALUES(unsent_at))");
         $db->beginTransaction();
-        foreach ($messages as $message) {
-            $insert->execute($message);
-            if ($message[3] !== null && isset($orderReplyTokens[$message[1]]) && orderAckClaim($db, $message[1], $message[3])) {
-                $replies[] = [$orderReplyTokens[$message[1]], '已收到您的訂購訊息，請稍候人員確認訂單。確認完成後會通知您訂單編號。'];
+        foreach ($messages as $message) $insert->execute($message);
+        // 訂購訊息用 reply（免額度）回覆辨識內容（lib/order-drafts.php）；同一位客戶連續傳的修正會合併成同一筆草稿再回覆。
+        // 客戶回「確認」：記成客戶已確認。每則訊息最多回覆一次（line_order_acknowledgements 去重，LINE 重送不重複回）。
+        foreach ($messages as [$messageId, $source, $sender, $text, $messageAt]) {
+            if ($text === null || !isset($orderReplyTokens[$source])) continue;
+            try {
+                if ($sender !== null && orderConfirmWord($text)) {
+                    // LINE 重送同一則「確認」不重複回覆
+                    $seen = $db->prepare('SELECT 1 FROM line_order_confirmations WHERE confirm_message = ?');
+                    $seen->execute([$messageId]);
+                    if (!$seen->fetchColumn() && orderDraftConfirm($db, $sender, $messageId, $messageAt)) {
+                        $replies[] = [$orderReplyTokens[$source], '已收到您的確認，謝謝！人員核對並預留後會通知您訂單編號。'];
+                    }
+                    continue;
+                }
+                $built = $sender !== null ? orderDraftForSender($db, $sender, $source) : null;
+                $draft = $built['draft'] ?? null;
+                $isOrder = isOrderText($db, $text);
+                $followUp = $draft && !$draft['ordered'] && ($draft['merged_count'] ?? 1) > 1
+                    && array_filter($draft['lines'] ?? [], fn($l) => !empty($l['sku_id']))
+                    && inboxFilterOrderSignal($text, [], $built['product_names']) !== null;
+                if (!$isOrder && !$followUp) continue;
+                $claim = $db->prepare('INSERT IGNORE INTO line_order_acknowledgements VALUES (?)');
+                $claim->execute([$source]);
+                if ($claim->rowCount() !== 1) continue;
+                if (!$draft) {
+                    $products = $db->query('SELECT sku_id, name, specification, source_unit, conversion_mode, kg_per_unit FROM products')->fetchAll();
+                    $customers = $db->query('SELECT customer_id, display_name FROM customers')->fetchAll();
+                    $fields = extractVoiceOrder($text, new DateTimeImmutable(substr((string)$messageAt, 0, 10)), $customers, $products);
+                    $draft = ['customer_id' => $fields['customer_id'], 'lines' => $fields['lines'], 'date' => $fields['delivery_date'],
+                        'delivery_address_text' => orderDraftAddress($text)];
+                    $built = ['products' => array_column($products, null, 'sku_id'), 'customers' => array_column($customers, 'display_name', 'customer_id')];
+                }
+                $default = customerDefaultAddress($db, $draft['customer_id'] ?? null);
+                $replies[] = [$orderReplyTokens[$source], orderDraftReplyText($draft, $built['products'], $built['customers'], $default['address'] ?? null)];
+            } catch (Throwable $e) {
+                error_log('LINE order reply skipped: ' . $e->getMessage());
             }
         }
         if ($audioJobs || $unsentIds) {

@@ -6,6 +6,7 @@ require_once dirname(__DIR__) . '/lib/order-notify.php';
 require_once dirname(__DIR__) . '/lib/line-customer.php';
 require_once dirname(__DIR__) . '/lib/inbox-filter.php';
 require_once dirname(__DIR__) . '/lib/accounting.php';
+require_once dirname(__DIR__) . '/lib/order-drafts.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -94,8 +95,10 @@ function state(PDO $db): array {
         ORDER BY p.sku_id")->fetchAll();
     // 一單一筆，明細放在 lines；sku／quantity／quantity_kg 是第 1 項（給舊版前端相容用）。
     $orders = [];
+    $masterReady = customerMasterReady($db);
     foreach ($db->query("SELECT o.source_id AS id, o.order_id, l.line_no, l.sku_id AS sku, l.quantity,
-        l.quantity_kg, o.delivery_date AS date, o.channel, o.status
+        l.quantity_kg, o.delivery_date AS date, o.channel, o.status, o.customer_id,
+        " . ($masterReady ? "o.delivery_address, o.delivery_address_id" : "NULL AS delivery_address, NULL AS delivery_address_id") . "
         FROM orders o JOIN order_lines l USING(order_id)
         WHERE o.status IN ('reserved','shipped','cancelled')
         AND (o.source_id LIKE 'SRC-DEMO-%' OR o.source_id LIKE 'SRC-LINE-%' OR o.source_id LIKE 'SRC-PHONE-%')
@@ -103,7 +106,9 @@ function state(PDO $db): array {
         $orders[$row['id']] ??= ['id' => $row['id'], 'sku' => $row['sku'], 'quantity' => $row['quantity'],
             'quantity_kg' => $row['quantity_kg'], 'date' => $row['date'], 'channel' => $row['channel'],
             'status' => $row['status'], 'order_no' => $numbers[$row['order_id']]['order_no'] ?? null,
-            'notified_old' => $numbers[$row['order_id']]['notified_old'] ?? [], 'lines' => []];
+            'notified_old' => $numbers[$row['order_id']]['notified_old'] ?? [], 'customer_id' => $row['customer_id'],
+            'delivery_address' => $row['delivery_address'],
+            'delivery_address_id' => $row['delivery_address_id'] === null ? null : (int)$row['delivery_address_id'], 'lines' => []];
         $orders[$row['id']]['lines'][] = ['line_no' => (int)$row['line_no'], 'sku' => $row['sku'],
             'quantity' => $row['quantity'], 'quantity_kg' => $row['quantity_kg']];
     }
@@ -120,7 +125,13 @@ function state(PDO $db): array {
             ORDER BY s.shipped_at DESC, s.order_id, line_no"
         : "SELECT s.order_id, 1 AS line_no, s.sku_id, s.lot_reference, s.quantity, s.quantity_kg,
             s.operator_name, s.shipped_at FROM shipments s ORDER BY s.shipped_at DESC, s.order_id")->fetchAll();
-    foreach ($shipments as &$shipment) $shipment['order_no'] = $numbers[$shipment['order_id']]['order_no'] ?? null;
+    $shipAddresses = $masterReady ? $db->query("SELECT o.order_id, COALESCE(o.delivery_address,
+            (SELECT a.address FROM customer_addresses a WHERE a.customer_id = o.customer_id ORDER BY a.is_default DESC, a.address_id LIMIT 1))
+        FROM orders o JOIN shipments s USING(order_id)")->fetchAll(PDO::FETCH_KEY_PAIR) : [];
+    foreach ($shipments as &$shipment) {
+        $shipment['order_no'] = $numbers[$shipment['order_id']]['order_no'] ?? null;
+        $shipment['delivery_address'] = $shipAddresses[$shipment['order_id']] ?? null;
+    }
     unset($shipment);
     $receipts = $db->query("SELECT receipt_id, sku_id, lot_reference, quantity, quantity_kg,
         operator_name, received_at FROM receipts ORDER BY received_at DESC, receipt_id DESC LIMIT 25")->fetchAll();
@@ -202,6 +213,27 @@ function state(PDO $db): array {
     $filterContext = ['customers' => $customers, 'products' => $products];
     [$lineSources, $filteredLine] = inboxFilterSplit($lineSources, 'LINE', $filterKeywords, $filterKept, $orderIds, $filterContext);
     [$phoneSources, $filteredPhone] = inboxFilterSplit($phoneSources, 'PHONE', $filterKeywords, $filterKept, $orderIds, $filterContext);
+    // 同一 LINE 帳號連續傳來的訊息合併成一筆草稿（lib/order-drafts.php）
+    $draftState = orderDraftState($db);
+    $lineSources = orderDraftGroup($lineSources, $draftState, $orderIds);
+    $memberIds = [];
+    foreach ($lineSources as $s) foreach ($s['merged_member_ids'] ?? [] as $m) $memberIds[] = $m;
+    if ($memberIds) {
+        $texts = $db->prepare('SELECT source_id, raw_text, received_at FROM line_inbox WHERE source_id IN ('
+            . implode(',', array_fill(0, count($memberIds), '?')) . ')');
+        $texts->execute($memberIds);
+        $memberRows = array_column($texts->fetchAll(), null, 'source_id');
+        foreach ($lineSources as &$s) {
+            if (empty($s['merged_member_ids'])) continue;
+            $group = [['source_id' => $s['source_id'], 'raw_text' => $s['raw_text'], 'received_at' => $s['received_at']]];
+            foreach ($s['merged_member_ids'] as $m) if (isset($memberRows[$m])) $group[] = $memberRows[$m];
+            usort($group, fn($a, $b) => strcmp((string)$a['received_at'], (string)$b['received_at']));
+            $s['merged_sources'] = $group;
+            $s['merged_count'] = count($group);
+            unset($s['merged_member_ids']);
+        }
+        unset($s);
+    }
     // LINE 傳來的圖片／PDF：處理中與失敗的列出來（保存好的直接出現在「已保存的傳真」清單）。
     $lineFileJobs = [];
     if ($db->query("SELECT 1 FROM information_schema.tables
@@ -241,6 +273,9 @@ function state(PDO $db): array {
         'dismissed_demo' => demoDismissed($db),
         'trash' => array_merge(inboxTrash($db, $dismissReady), demoTrash($db)),
         'filtered' => array_merge($filteredLine, $filteredPhone), 'filter_keywords' => $filterKeywords,
+        'draft_merge_minutes' => $draftState['window'], 'draft_splits' => array_keys($draftState['splits']),
+        'customer_addresses' => (object)customerAddresses($db), 'payment_terms' => (object)paymentTerms($db),
+        'bank_accounts' => bankAccounts($db), 'payment_methods' => PAYMENT_METHODS,
         'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')] + (accountingEnabled($db) ? ['accounting' => accountingState($db)] : []);
 }
 
@@ -423,6 +458,18 @@ try {
             echo $photo['photo'];
             exit;
         }
+        if (isset($_GET['sales_report'])) {
+            // 月銷售報表（lib/customer-master.php）：?sales_report=YYYY-MM[&reserved=1][&format=csv]
+            $report = salesReport($db, is_string($_GET['sales_report']) ? $_GET['sales_report'] : '', ($_GET['reserved'] ?? '') === '1');
+            if (($_GET['format'] ?? '') === 'csv') {
+                header('Content-Type: text/csv; charset=utf-8');
+                header('Content-Disposition: attachment; filename="sales-' . $report['month'] . '.csv"');
+                echo salesReportCsv($report);
+                exit;
+            }
+            echo json_encode($report, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         if (isset($_GET['order_lookup'])) {
             // 用訂單編號查單：新號、舊號（已推播的舊編號、舊內部單號 ORD-…）、來源編號都可以。
             $found = orderNumberLookup($db, is_string($_GET['order_lookup']) ? $_GET['order_lookup'] : '');
@@ -505,6 +552,30 @@ try {
             $db->prepare("INSERT IGNORE INTO inbox_filter_keep (source_id) VALUES (?)")->execute([$source]);
         } else {
             inboxFilterSaveKeywords($db, $input['keywords'] ?? null);
+        }
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if (in_array($input['action'] ?? '', ['draft_split', 'draft_unsplit', 'draft_window', 'address', 'payment_terms', 'bank_account'], true)) {
+        // 第二階段：草稿拆開／合併時間、客戶送貨地址、付款條件、我方收款帳戶（建表在交易外）。
+        orderDraftsReady($db, true);
+        $db->beginTransaction();
+        $action = $input['action'];
+        if ($action === 'draft_split' || $action === 'draft_unsplit') {
+            $source = $input['source'] ?? '';
+            if (!is_string($source) || !preg_match('/^SRC-LINE-[a-f0-9]{26}$/D', $source)) throw new DomainException('找不到這則訊息。請重新讀取。');
+            $db->prepare($action === 'draft_split' ? 'INSERT IGNORE INTO line_draft_splits (source_id) VALUES (?)'
+                : 'DELETE FROM line_draft_splits WHERE source_id = ?')->execute([$source]);
+        } elseif ($action === 'draft_window') {
+            orderDraftSaveWindow($db, $input['minutes'] ?? null);
+        } elseif ($action === 'address') {
+            customerAddressSave($db, $input);
+        } elseif ($action === 'payment_terms') {
+            paymentTermsSave($db, $input);
+        } else {
+            bankAccountSave($db, $input);
         }
         $snapshot = state($db);
         $db->commit();
@@ -631,6 +702,7 @@ try {
     if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerTablesReady($db, true);
     if ($action === 'ship') shipmentLinesReady($db, true);
     if ($action === 'reserve' && ($isLine || $isPhone)) orderNotifyReady($db, true);
+    if ($action === 'reserve') orderDraftsReady($db, true);
     $db->beginTransaction();
     lockWorkbenchInventory($db);
     $receivedDate = '2026-11-30';
@@ -741,6 +813,12 @@ try {
         foreach ($lines as $index => [$sku, $quantity, $weight]) {
             $insertLine->execute([$orderId, $index + 1, $sku, $quantity, $weight]);
         }
+        // 送貨地址：選的地址／手動輸入／客戶預設地址（lib/customer-master.php），文字另存快照。
+        [$addressId, $addressText] = orderDeliveryAddress($db, $customer, $input);
+        $db->prepare("UPDATE orders SET delivery_address_id = ?, delivery_address = ? WHERE order_id = ?")
+            ->execute([$addressId, $addressText, $orderId]);
+        // 合併成這筆的其他 LINE 訊息（同一位客戶連續傳的）
+        if ($isLine) orderDraftRememberMembers($db, $source, $input['merged_sources'] ?? null);
         if (accountingEnabled($db)) accountingLockPrices($db, $orderId, $input['pricing'] ?? null, $status !== 'reserved');
     }
     // 這個 LINE 帳號還沒有對應客戶就記住（已有對應不覆蓋，前端會提示是否更新）。
