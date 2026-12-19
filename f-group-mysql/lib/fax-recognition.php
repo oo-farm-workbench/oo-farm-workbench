@@ -81,7 +81,15 @@ function faxDisplayIssues(array $source, array $fallback): array
 
 function faxStorageDirectory(): string
 {
-    $directory = farmAiPrivatePath(dirname(farmAiConfigPath()) . '/oo-farm-ai-private/fax');
+    $parent = farmAiPrivatePath(dirname(farmAiConfigPath()) . '/oo-farm-ai-private');
+    $path = $parent . '/fax';
+    if (!is_dir($path) && !@mkdir($path, 0700) && !is_dir($path)) {
+        throw new FaxException('storage_unavailable', 503);
+    }
+    $directory = farmAiPrivatePath($path);
+    if (dirname($directory) !== $parent) {
+        throw new FaxException('storage_unavailable', 503);
+    }
     if (!is_dir($directory) || !is_writable($directory)) {
         throw new FaxException('storage_unavailable', 503);
     }

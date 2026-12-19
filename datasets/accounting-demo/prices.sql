@@ -1,0 +1,35 @@
+-- Deterministic demo price per kg in TWD. Box/bag defaults multiply by kg_per_unit.
+-- Shared per-kg rates for both cabbage packages. These are sales samples, not costs.
+INSERT IGNORE INTO acc_suppliers (supplier_id,display_name,is_simulated) VALUES
+('ACC-DEMO-S01','青禾合作農場（模擬）',TRUE),('ACC-DEMO-S02','晨市蔬果批發（模擬）',TRUE);
+
+INSERT INTO acc_product_prices (sku_id,basis,unit_price,effective_from,operator_label,is_simulated)
+SELECT p.sku_id,
+    CASE WHEN p.conversion_mode='fixed' AND p.source_unit='箱' THEN 'box'
+         WHEN p.conversion_mode='fixed' AND p.source_unit='袋' THEN 'bag' ELSE 'kg' END,
+    rates.kg_price * CASE WHEN p.conversion_mode='fixed' AND p.source_unit IN ('箱','袋') THEN p.kg_per_unit ELSE 1 END,
+    '2026-01-01 00:00:00.000000','ACC-3 模擬價目',TRUE
+FROM products p
+JOIN (
+    SELECT 'SKU-A' AS sku_id,32 AS kg_price
+    UNION ALL SELECT 'SKU-B',32 UNION ALL SELECT 'SKU-C',50 UNION ALL SELECT 'SKU-D',46
+    UNION ALL SELECT 'SKU-E',28 UNION ALL SELECT 'SKU-F',35 UNION ALL SELECT 'SKU-G',76
+    UNION ALL SELECT 'SKU-H',54 UNION ALL SELECT 'SKU-I',92 UNION ALL SELECT 'SKU-J',42
+    UNION ALL SELECT 'SKU-K',55 UNION ALL SELECT 'SKU-L',58 UNION ALL SELECT 'SKU-M',45
+    UNION ALL SELECT 'SKU-N',48 UNION ALL SELECT 'SKU-O',70 UNION ALL SELECT 'SKU-P',48
+    UNION ALL SELECT 'SKU-017',73 UNION ALL SELECT 'SKU-018',42 UNION ALL SELECT 'SKU-019',48
+    UNION ALL SELECT 'SKU-020',57 UNION ALL SELECT 'SKU-021',82 UNION ALL SELECT 'SKU-022',105
+    UNION ALL SELECT 'SKU-023',160 UNION ALL SELECT 'SKU-024',31 UNION ALL SELECT 'SKU-025',44
+    UNION ALL SELECT 'SKU-026',39 UNION ALL SELECT 'SKU-027',57 UNION ALL SELECT 'SKU-028',78
+    UNION ALL SELECT 'SKU-029',85 UNION ALL SELECT 'SKU-030',52 UNION ALL SELECT 'SKU-031',56
+    UNION ALL SELECT 'SKU-032',66 UNION ALL SELECT 'SKU-033',98 UNION ALL SELECT 'SKU-034',102
+    UNION ALL SELECT 'SKU-035',112 UNION ALL SELECT 'SKU-036',31 UNION ALL SELECT 'SKU-037',138
+    UNION ALL SELECT 'SKU-038',235 UNION ALL SELECT 'SKU-039',320 UNION ALL SELECT 'SKU-040',56
+    UNION ALL SELECT 'SKU-041',62 UNION ALL SELECT 'SKU-042',89 UNION ALL SELECT 'SKU-043',110
+    UNION ALL SELECT 'SKU-044',126 UNION ALL SELECT 'SKU-045',87 UNION ALL SELECT 'SKU-046',132
+    UNION ALL SELECT 'SKU-047',76 UNION ALL SELECT 'SKU-048',52
+) rates ON rates.sku_id=p.sku_id
+WHERE NOT EXISTS (
+    SELECT 1 FROM acc_product_prices versions
+    WHERE versions.sku_id=p.sku_id AND versions.effective_from='2026-01-01 00:00:00.000000'
+);

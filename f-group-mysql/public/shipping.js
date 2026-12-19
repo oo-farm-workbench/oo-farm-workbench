@@ -320,6 +320,8 @@ function shipmentCheck() {
   else if (firstProblem) blocker = "還不能出貨：" + firstProblem;
   else if (lineBlocker) blocker = "還不能出貨：" + lineBlocker;
   else if (!get("shipOperator").value.trim()) blocker = "還不能出貨：請選擇確認人。";
+  const pricingProblem = accounting.shipment(order, shipLineFields);
+  blocker ||= pricingProblem;
   get("shipSubmit").disabled = shipping || !order || !!blocker || !shipForm.checkValidity();
   showHint("shipHint", shipping ? "" : blocker);
 }

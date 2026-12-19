@@ -92,6 +92,7 @@ get("receiptUploadOther").addEventListener("click", () => {
 });
 
 function validateReceipt() {
+  accounting.receiptProduct();
   const product = products.get(receiptSku.value);
   const scanned = receiptEvidence?.barcode;
   const sample = shippingSamples[receiptSku.value];
@@ -232,7 +233,7 @@ receiptForm.addEventListener("submit", async event => {
     receiptId ??= crypto.randomUUID();
     await request({action:"receive", receipt_id:receiptId, sku:receiptSku.value,
       quantity:get("receiptQty").value, weight:get("receiptWeight").value, lot:get("receiptLot").value,
-      operator:get("receiptOperator").value, ...receiptEvidence});
+      operator:get("receiptOperator").value, ...receiptEvidence, ...accounting.receipt()});
     receiptId = undefined;
     receiptEvidence = undefined;
     receiptScanVersion++;

@@ -583,3 +583,137 @@
   overflow: hidden;
 }
 #queue .queue-delete { min-width: 44px; min-height: 44px; padding: 6px; }
+
+/* Accounting workspace */
+.acc-workspace { --acc-line: #dae2d0; --acc-paper: #f8f8ef; --acc-secondary: #ae793b; }
+.acc-workspace h2, .acc-workspace h3 { color: var(--green); }
+#accountingLedger { container-type: inline-size; }
+.acc-workspace .acc-header {
+  padding: .75rem 1rem;
+  margin: 0 0 .55rem;
+  background: #17382c;
+  color: #fffaf0;
+  border-radius: .65rem;
+}
+.acc-workspace .acc-header h2 {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin: 0;
+  color: #fffaf0;
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+.acc-workspace .acc-header h2 svg {
+  width: 1.85rem;
+  height: 1.85rem;
+  flex: 0 0 auto;
+  padding: .28rem;
+  border-radius: .35rem;
+  background: #e5eddf;
+  color: #17382c;
+}
+.acc-workspace .acc-header p { color: #d1e4d6; margin: .3rem 0 0; }
+.acc-tabs { display:flex; flex-wrap:wrap; gap:.25rem; border-bottom:1px solid var(--acc-line); margin-bottom:1rem; }
+.acc-tabs button { border:1px solid transparent; border-bottom:3px solid transparent; color:#264531; background:transparent; padding:.6rem .8rem; font:inherit; font-weight:650; cursor:pointer; }
+.acc-tabs button[aria-selected=true] { border-bottom-color:#264531; background:#edf1e3; }
+.acc-tabs button:focus-visible, .acc-workspace button:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+.acc-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:.7rem; margin:.65rem 0 1.2rem; }
+.acc-cards > div { border:1px solid var(--acc-line); padding:.85rem 1rem; border-radius:10px; background:var(--acc-paper); }
+.acc-cards strong { display:block; margin-top:.35rem; font-size:1.3rem; color:var(--green); font-variant-numeric:tabular-nums; }
+#accountingLedger .acc-overview-cards {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr));
+  grid-auto-rows: 1fr;
+}
+#accountingLedger .acc-overview-cards > div {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: .45rem;
+  padding: .75rem .8rem;
+}
+#accountingLedger .acc-overview-cards strong { margin: 0; color: #264531; overflow-wrap: anywhere; }
+@container (min-width: 64rem) {
+  #accountingLedger .acc-overview-cards { grid-template-columns: repeat(6,minmax(0,1fr)); }
+}
+.acc-cards .acc-pending { font-size:1rem; color:#52665b; }
+.acc-controls { display:flex; align-items:end; flex-wrap:wrap; gap:.55rem .9rem; margin:.75rem 0; }
+.acc-controls label { display:grid; gap:.28rem; }
+.acc-controls input:not([type=hidden]), .acc-controls select { min-height:2.2rem; max-width:100%; }
+.acc-workspace .acc-table { width:100%; border-collapse:collapse; margin:.45rem 0; }
+.acc-table th, .acc-table td { padding:.54rem .65rem; text-align:left; border-bottom:1px solid var(--acc-line); vertical-align:top; }
+.acc-table th { background:#edf1e3; white-space:nowrap; color:var(--green); }
+.acc-table td { font-variant-numeric:tabular-nums; }
+.acc-table .acc-amount { white-space:nowrap; font-weight:650; }
+.acc-table .acc-source { overflow-wrap:anywhere; }
+.acc-pages { display:flex; align-items:center; gap:.6rem; margin:.8rem 0; }
+.acc-chart-key { display:flex; gap:1rem; color:#415042; font-size:.9rem; }
+.acc-chart-key i { display:inline-block; width:.75rem; height:.75rem; margin-right:.3rem; border-radius:2px; background:var(--green); }
+.acc-chart-key span + span i { background:var(--acc-secondary); }
+#accountingLedger .acc-chart-heading { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:end; justify-content:space-between; }
+#accountingLedger .acc-chart-heading h3 { margin:.3rem 0; }
+#accountingLedger .acc-chart-plot { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.55rem; margin-top:.75rem; }
+#accountingLedger .acc-chart-axis { display:grid; grid-template-rows:repeat(4,1fr) auto; height:8rem; color:#415042; font-size:.75rem; text-align:right; }
+#accountingLedger .acc-chart { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(17px,1fr); overflow-x:auto; min-width:0; }
+#accountingLedger .acc-day { display:grid; grid-template-rows:8rem auto; gap:.25rem; align-content:start; padding:0; border:0; background:none; color:#415042; font:inherit; font-size:.72rem; }
+#accountingLedger .acc-day:focus-visible { outline-offset:-2px; }
+#accountingLedger .acc-bars {
+  display:flex;
+  align-items:end;
+  justify-content:center;
+  gap:1px;
+  padding-inline:2px;
+  border-bottom:1px solid #acbdad;
+  background:repeating-linear-gradient(to bottom,#dae2d0 0 1px,transparent 1px 25%);
+}
+#accountingLedger .acc-day:hover .acc-bars,
+#accountingLedger .acc-day:focus-visible .acc-bars { background-color:#edf1e3; }
+#accountingLedger .acc-bars span { width:40%; max-width:12px; background:#315a40; }
+#accountingLedger .acc-bars span + span { background:#ae793b; }
+#accountingLedger .acc-chart-note { margin:.4rem 0 .2rem; font-size:.85rem; color:#415042; }
+.acc-chart-table { margin:.55rem 0 1rem; }
+.acc-dialog { width:min(45rem,calc(100% - 1.5rem)); max-height:86vh; overflow:auto; border:1px solid var(--acc-line); border-radius:12px; background:#fcfcf4; padding:1.2rem; color:#253527; }
+.acc-dialog::backdrop { background:#1b3226aa; }
+.acc-dialog h3 { margin-top:0; }
+@media (max-width: 580px) {
+  .acc-tabs button { padding:.5rem .6rem; }
+  .acc-controls label { flex:1 1 8rem; }
+  .acc-controls input, .acc-controls select { width:100%; min-width:0; }
+}
+
+/* Daily work brief */
+#briefScope,#briefScope label {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+#briefScope {justify-content:space-between;margin:.9rem 0 .5rem;color:#315940;font-size:.9rem}
+#briefScope label {cursor:pointer}
+#briefScope[hidden],#dailyBrief[hidden] {display:none}
+#briefScope input {width:1.1rem;height:1.1rem;accent-color:#21513b;margin:0}
+@media print {#briefScope{display:none}}
+#dailyBrief {margin:0 0 1.1rem;padding:1.15rem 1.35rem;background:#fffef7;border:1px solid #cedccf;color:#244839;border-radius:16px}
+#dailyBrief .brief-head,#dailyBrief .brief-tools,#dailyBrief .brief-actions,#dailyBrief .brief-line {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem}
+#dailyBrief .brief-head {justify-content:space-between}
+#dailyBrief .brief-overview {margin:.7rem 0;padding:.8rem 1rem;background:#f1f5ec;border-radius:.7rem}
+#briefHistoricalCards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 16rem),1fr));gap:.75rem}
+#dailyBrief .brief-overview h3 {font-size:1rem;margin:0}
+#dailyBrief .brief-note small {display:block;margin-top:.35rem}
+#dailyBrief h2 {font-size:1.25rem;margin:0;color:#164832}
+#dailyBrief p,#briefStatus {font-size:.9rem;color:#455f50;line-height:1.55;margin:.3rem 0}
+#dailyBrief .brief-tools {margin:.85rem 0}
+#dailyBrief label {display:flex;align-items:center;gap:.4rem;font-size:.88rem}
+#dailyBrief select {width:auto;max-width:100%;font-size:.9rem;padding:.32rem .6rem;border:1px solid #b1c8b6;border-radius:.45rem}
+#briefHighlights {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.6rem}
+#dailyBrief .brief-note {padding:.85rem 1rem;border-radius:.7rem;background:#edf3e9;overflow-wrap:anywhere}
+#dailyBrief [data-rank="優先處理"] {background:#faeae0;color:#883918}
+#dailyBrief [data-rank="今日處理"] {background:#f6efd9;color:#674c14}
+#dailyBrief [data-rank="待確認"] {background:#eef0f2;color:#404e56}
+#dailyBrief .brief-link {background:none;border:0;box-shadow:none;min-height:0;height:auto;padding:.15rem 0;text-decoration:underline;text-underline-offset:3px;color:#205c43;cursor:pointer;font-size:.87rem}
+#dailyBrief summary {cursor:pointer;font-weight:700;color:#25543e;padding:.55rem 0}
+#dailyBrief details {margin-top:.45rem}
+#dailyBrief .brief-line {border-top:1px solid #dce5d9;padding:.7rem .2rem;overflow-wrap:anywhere;font-size:.92rem}
+#dailyBrief .brief-line span:first-child {padding:.22rem .5rem;border-radius:.35rem;font-weight:700}
+#dailyBrief .brief-line details {width:100%;margin:0}
+#dailyBrief .brief-line summary {font-size:.87rem;padding:0}
+#dailyBrief .brief-line:focus {outline:2px solid #327247}
+#dailyBrief [hidden]{display:none}
+@media (max-width:1150px) {#briefHighlights {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:620px) {#briefHighlights {grid-template-columns:1fr}}
+@media print {#dailyBrief{display:none}}

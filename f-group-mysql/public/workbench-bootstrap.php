@@ -24,6 +24,14 @@ function lockWorkbenchInventory(PDO $db): void {
 }
 
 function isLocalWorkbenchRequest(): bool {
+    // The private gateway injects this server-to-server token after authenticating staff.
+    if (getenv('OO_FARM_ACCOUNTING_ENABLED') === '1' && (string)getenv('OO_FARM_ACCOUNTING_SCHEMA') !== '') {
+        $token = (string)getenv('OO_FARM_ACCOUNTING_GATEWAY_TOKEN');
+        if (strlen($token) < 32 || !hash_equals($token, $_SERVER['HTTP_X_OO_FARM_ACCOUNTING_GATEWAY'] ?? '')) {
+            return false;
+        }
+    }
+
     $host = $_SERVER['HTTP_HOST'] ?? '';
     $configuredHost = getenv('OO_FARM_LOCAL_HOST');
     if ($configuredHost) {

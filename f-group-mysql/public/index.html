@@ -8,27 +8,57 @@
 *{box-sizing:border-box}body{margin:0}header{background:#122d24;color:white;padding:18px max(5%,calc((100vw - 1220px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{font-size:19px}header span{color:#b9d3c1;font-size:13px}main{max-width:1220px;margin:auto;padding:34px 24px 50px}.intro{display:flex;align-items:end;justify-content:space-between;gap:16px}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:0}p{margin:5px 0 14px;color:#52665b}h2{font-size:18px;margin:0 0 15px}.grid{display:grid;grid-template-columns: minmax(235px,1fr) minmax(0,2.15fr);gap:18px;margin-top:20px}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}.queue{display:grid;gap:9px}.source{text-align:left;background:#f7faf6;color:#20392e;padding:12px;border:1px solid var(--line);border-radius:10px;width:100%}.source[aria-pressed=true]{border-color:#599375;background:#eaf5ed}.source small{display:block;color:#53695b}.source strong{display:block;margin-top:3px}.pill{display:inline-block;background:#e8f3e9;color:#23543c;border-radius:20px;padding:3px 10px;font-size:13px}.split{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.original{background:#f4f7f3;border-radius:9px;padding:12px;margin:10px 0 16px}.original img{display:block;max-width:100%;max-height:180px;margin-top:10px}.fields{display:grid;grid-template-columns:2fr 1fr 1.25fr;gap:10px}[hidden]{display:none!important}label{font-size:13px;color:#42594c;display:grid;gap:5px}input,select,button{font:inherit}select,input{width:100%;min-width:0;border:1px solid #cbd9cf;border-radius:8px;padding:8px;background:#fff;color:#17362a}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #609b79;outline-offset:2px}.btn{background:var(--green);color:white;border:1px solid transparent;border-radius:9px;padding:8px 13px;font-weight:650}.quiet{background:white;color:var(--green);border-color:#cddbd0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.feedback{min-height:23px;margin:10px 0 0;color:#245c44;font-size:14px}.error{color:#a02e23}.stock{margin-top:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:10px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:#52665b}td:nth-child(n+2),th:nth-child(n+2){text-align:right}tbody tr:last-child td{border-bottom:0}.caption{font-size:13px;color:#53695b;margin:0 0 10px}@media(max-width:740px){.grid{grid-template-columns:1fr}.queue{grid-template-columns:1fr 1fr}}@media(max-width:460px){main{padding:23px 12px}.card{padding:14px}.fields,.queue{grid-template-columns:1fr}.intro{align-items:start}}
 .scanner{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 16px;background:#f7faf6}.scanner summary{cursor:pointer;color:var(--green);font-weight:650}.scanner video{display:block;width:100%;max-height:260px;background:#122d24;border-radius:8px;margin-top:12px}.scanner input[type=file]{padding:5px}.scanner .fields{margin-top:10px;grid-template-columns:1fr 1fr}.scanner .actions{margin:10px 0}.scanner .caption{margin:7px 0 0}@media(max-width:460px){.scanner .fields{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="farm.css?v=compact-queue-1">
-<script src="seed.js" defer></script><script src="app.js?v=20261217-notify" defer></script><script src="line-links.js?v=inbox-filter-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=inbox-filter-1" defer></script><script src="receiving.js?v=operator-select-1" defer></script>
+<link rel="stylesheet" href="farm.css?v=ai02">
+<script src="seed.js" defer></script><script src="app.js?v=ai02" defer></script><script src="accounting.js?v=acc-6b-empty-item" defer></script><script src="accounting-dashboard.js?v=acc-7" defer></script><script src="daily-brief.js?v=acc8b" defer></script><script src="line-links.js?v=inbox-filter-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=acc-6b-inbox-filter-1" defer></script><script src="receiving.js?v=acc-6b-operator-select-1" defer></script>
 <script src="fax-review.js?v=fax-ui-1" defer></script>
 <script src="fax.js?v=fax-names-2" defer></script>
 </head>
 <body>
 <header class="masthead">
 <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h2.6l2.3 11h10.8l2.3-7.6H6.3"/><circle cx="9.5" cy="19.2" r="1.5"/><circle cx="17.2" cy="19.2" r="1.5"/></svg></span><strong>OOO農產公司</strong></div>
-<nav aria-label="工作台導覽" class="step-nav"><a href="#orders"><span class="step-no">1</span>訂單覆核預留</a><a href="#receiving"><span class="step-no">2</span>進貨入庫</a><a href="#shipping"><span class="step-no">3</span>揀貨出貨</a><a href="#inventory"><span class="step-no step-no-plain" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg></span>庫存總覽</a></nav>
+<nav aria-label="工作台導覽" class="step-nav"><a href="#orders"><span class="step-no">1</span>訂單覆核預留</a><a href="#receiving"><span class="step-no">2</span>進貨入庫</a><a href="#shipping"><span class="step-no">3</span>揀貨出貨</a><a href="#inventory"><span class="step-no step-no-plain" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg></span>庫存總覽</a><a href="#accountingLedger">帳務管理</a></nav>
 </header>
 <main>
 <section class="farm-hero"><div class="hero-copy">
 <h1>蔬果接單工作台</h1>
 <div class="reload"><button id="reset" class="btn quiet" type="button">重新讀取</button><span id="reloadStatus" class="feedback" role="status"></span></div>
 </div><div class="hero-visual" aria-hidden="true"></div></section>
+<div id="briefScope"><strong id="briefRange" aria-live="polite">目前作業 · 不含歷史種子單</strong>
+<label><input id="briefHistory" type="checkbox" autocomplete="off">包含歷史模擬資料</label></div>
 <ul class="summary" id="summary" aria-label="今日待辦摘要">
 <li><a href="#orders" class="summary-item"><span>待覆核</span><strong id="sumPending">–</strong><small>筆接單來源</small></a></li>
 <li><a href="#reserved-orders" class="summary-item"><span>已預留</span><strong id="sumReserved">–</strong><small>筆訂單佔用庫存</small></a></li>
 <li><a href="#shipping" class="summary-item"><span>待出貨</span><strong id="sumToShip">–</strong><small id="sumToShipNote">筆交貨日已到</small></a></li>
 <li><a href="#inventory" class="summary-item" id="sumShortItem"><span>庫存不足</span><strong id="sumShort">–</strong><small id="sumShortNote">項可用不到 1 單位</small></a></li>
 </ul>
+<section class="card" id="dailyBrief" aria-labelledby="briefTitle">
+  <div class="brief-head">
+    <div><h2 id="briefTitle">AI 每日工作摘要</h2><p id="briefMeta"></p></div>
+    <div class="brief-actions"><button type="button" class="btn quiet" id="briefReload">更新待辦</button>
+    <button type="button" class="btn" id="briefGenerate" disabled>產生摘要</button></div>
+  </div>
+  <div id="briefStatus" role="status">讀取待辦中…</div>
+  <div id="briefWork" hidden>
+    <div class="brief-overview"><h3>今日工作概況</h3><p id="briefOverview"></p></div>
+    <div class="brief-tools"><label>責任人 <select id="briefOwner"></select></label>
+    <label>建議角色 <select id="briefRole"></select></label>
+    <label>優先程度 <select id="briefRank"></select></label></div>
+    <div id="briefHighlights"></div>
+    <section id="briefHistorical" class="brief-overview" hidden>
+      <h3>歷史模擬資料</h3>
+      <p id="briefHistoricalSummary"></p>
+      <div id="briefHistoricalCards"></div>
+    </section>
+    <details id="briefDetails"><summary>展開完整待辦與來源</summary>
+      <p id="briefCategory" hidden></p>
+      <div id="briefRows"></div>
+      <button id="briefMore" class="btn quiet" type="button" hidden>顯示更多待辦</button>
+    </details>
+    <details><summary>摘要規則說明</summary>
+      <p>依台北日期整理未完成事項。責任人、角色與優先程度只篩選畫面。歷史模擬單獨列，缺貨數字是依目前可用量推算的獨立情境。</p>
+    </details>
+  </div>
+</section>
 <div class="step-head" id="orders"><span class="step-no">1</span><div><h2>訂單覆核預留</h2><p>從接單待辦選一筆訊息，核對商品、數量和交期後按「確認並預留」。</p></div></div>
 <details class="card fax-panel" id="fax">
 <summary><span id="faxTitle">處理傳真文件</span><span id="faxBadge" class="badge" role="status" hidden></span></summary>
@@ -148,6 +178,7 @@
 <div class="fields order-date">
 <label>交貨日期<input id="date" type="date" required aria-describedby="dateHint"><span id="dateHint" class="field-hint"></span></label>
 </div>
+<fieldset id="accountingOrderPricing" class="fax-fold" hidden></fieldset>
 <div class="actions"><button id="confirm" class="btn" aria-describedby="confirmHint">確認並預留</button><button id="cancel" class="btn quiet" type="button">取消訂單</button></div>
 <p id="confirmHint" class="disabled-hint" hidden></p></form>
 <div id="feedback" class="feedback" role="status"></div></section>
@@ -160,6 +191,64 @@
   <p id="reservedEmpty" class="caption">還沒有已預留的訂單。</p>
   <ul id="reservedQueue" class="reserved-queue"></ul>
 </section>
+<section class="card stock acc-workspace" id="accountingLedger" hidden>
+<div class="acc-header"><div><h2><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12 8h5M12 12h5M12 16h3"/></svg>帳務管理</h2><p class="caption">模擬資料 · 新台幣（TWD）</p></div></div>
+<div role="tablist" aria-label="帳務分頁" class="acc-tabs">
+<button type="button" role="tab" id="accTabOverview" aria-controls="accOverview" aria-selected="true">帳務總覽</button>
+<button type="button" role="tab" id="accTabReceivable" aria-controls="accReceivable" aria-selected="false" tabindex="-1">應收帳款</button>
+<button type="button" role="tab" id="accTabPayable" aria-controls="accPayable" aria-selected="false" tabindex="-1">應付帳款</button>
+<button type="button" role="tab" id="accTabPrices" aria-controls="accPrices" aria-selected="false" tabindex="-1">商品價目</button>
+<button type="button" role="tab" id="accTabMonthly" aria-controls="accMonthly" aria-selected="false" tabindex="-1">月結對帳</button>
+</div>
+<section id="accOverview" role="tabpanel" aria-labelledby="accTabOverview" tabindex="0">
+<div class="acc-cards acc-overview-cards">
+<div><span>本月銷售</span><strong id="accSales">載入中</strong></div>
+<div><span>本月採購</span><strong id="accPurchases">載入中</strong></div>
+<div><span>目前應收未收</span><strong id="accOpenAR">—</strong></div><div><span>目前應付未付</span><strong id="accOpenAP">—</strong></div><div><span>本月實收（沖回另列）</span><strong id="accCashAR">—</strong></div><div><span>本月實付（沖回另列）</span><strong id="accCashAP">—</strong></div>
+</div>
+<p id="accCashNote" class="caption"></p>
+<div class="acc-chart-heading"><h3 id="accMonthTitle">本月銷售與採購</h3><label>圖表月份<input type="month" id="accChartMonth"></label></div>
+<div class="acc-chart-key"><span><i></i>銷售</span><span><i></i>採購</span></div>
+<div class="acc-chart-plot">
+<div id="accChartAxis" class="acc-chart-axis" aria-label="金額刻度，新台幣"></div>
+<div id="accChart" class="acc-chart" aria-label="每日銷售與採購，使用 Tab 查看每一天"></div>
+</div>
+<p class="acc-chart-note" id="accChartDetail" role="status">選擇日期以查看銷售及採購金額。</p>
+<details class="acc-chart-table"><summary>每日金額資料</summary>
+<div class="table-wrap"><table class="acc-table"><thead><tr><th>日期</th><th>銷售</th><th>採購</th></tr></thead><tbody id="accChartRows"></tbody></table></div></details>
+<h3>最近交易</h3>
+<form id="accFilter" class="acc-controls">
+<label>起始日<input type="date" id="accFrom" required></label><label>結束日<input type="date" id="accTo" required></label>
+<label>原始單號<input type="search" id="accSource" maxlength="80" placeholder="搜尋出貨或進貨單號"></label>
+<label>交易類型<select id="accTransactionKind"><option value="">全部</option><option value="receivable">銷售</option><option value="payable">採購</option></select></label><button type="submit" class="btn">查詢</button><button type="button" id="accExportTransactions" class="btn quiet" disabled>匯出交易 CSV</button>
+</form>
+<p id="accOverviewStatus" class="feedback" role="status"></p>
+<div id="accOverviewRows"></div>
+<div class="acc-pages"><button type="button" class="btn quiet" id="accPrev">上一頁</button><span id="accPageText" role="status"></span><button type="button" class="btn quiet" id="accNext">下一頁</button></div>
+
+</section>
+<section id="accReceivable" role="tabpanel" aria-labelledby="accTabReceivable" tabindex="0" hidden><div class="acc-controls"><label>名稱或代碼搜尋<input type="search" id="accReceivableSearch"></label><label>付款狀態<select id="accReceivableStatus"><option value="">全部</option><option value="unpaid">未付款</option><option value="partial">部分付款</option><option value="settled">已結清</option></select></label><label>對象<select id="accReceivableParty"></select></label><label>交易起始日<input type="date" id="accReceivableFrom"></label><label>交易結束日<input type="date" id="accReceivableTo"></label><button type="button" id="accReceivableExport" class="btn quiet" disabled>匯出帳款 CSV</button><button type="button" id="accReceivableExportPayments" class="btn quiet" disabled>匯出收付與沖回 CSV</button></div><p class="caption">本機模擬營運對帳。操作及核准人為自填名稱，尚無身分驗證。補登會依交易日期重算該月對帳。</p><p role="status" id="accReceivableMessage"></p><div id="accReceivableRows"></div></section>
+<section id="accPayable" role="tabpanel" aria-labelledby="accTabPayable" tabindex="0" hidden><div class="acc-controls"><label>名稱或代碼搜尋<input type="search" id="accPayableSearch"></label><label>付款狀態<select id="accPayableStatus"><option value="">全部</option><option value="unpaid">未付款</option><option value="partial">部分付款</option><option value="settled">已結清</option></select></label><label>對象<select id="accPayableParty"></select></label><label>交易起始日<input type="date" id="accPayableFrom"></label><label>交易結束日<input type="date" id="accPayableTo"></label><button type="button" id="accPayableExport" class="btn quiet" disabled>匯出帳款 CSV</button><button type="button" id="accPayableExportPayments" class="btn quiet" disabled>匯出收付與沖回 CSV</button></div><p class="caption">本機模擬營運對帳。操作及核准人為自填名稱，尚無身分驗證。補登會依交易日期重算該月對帳。</p><p role="status" id="accPayableMessage"></p><div id="accPayableRows"></div></section>
+<section id="accPrices" role="tabpanel" aria-labelledby="accTabPrices" tabindex="0" hidden>
+<div class="acc-controls"><label>商品名稱或 SKU<input id="accSearch" type="search"></label><label>商品類別<select id="accCategory"><option value="">全部類別</option></select></label><span id="accPriceCount" role="status"></span><button type="button" id="accExportPrices" class="btn quiet">匯出篩選價目 CSV</button><button type="button" id="accExportAllPrices" class="btn quiet">匯出全部價目 CSV</button><span id="accPriceExportStatus" role="status"></span></div>
+<div class="table-wrap"><table class="acc-table"><thead><tr><th>SKU</th><th>商品</th><th>包裝規格</th><th>計價單位</th><th>有效售價</th><th>生效時間（台北）</th><th>版本</th><th>操作</th></tr></thead><tbody id="accPriceRows"></tbody></table></div>
+</section>
+<section id="accMonthly" role="tabpanel" aria-labelledby="accTabMonthly" tabindex="0" hidden><div class="acc-controls"><label>類別<select id="accMonthlyKind"><option value="receivable">客戶</option><option value="payable">供應商</option></select></label><label>月份<input type="month" id="accMonthlyMonth"></label><label>對象<select id="accMonthlyParty"></select></label><button type="button" id="accExportStatement" class="btn quiet" disabled>匯出月結 CSV</button><a id="accPrintStatement" class="btn quiet" target="_blank" rel="noopener" hidden>列印對帳單</a></div><p class="caption">本機模擬營運對帳。操作及核准人為自填名稱，尚無身分驗證。補登會依交易日期重算該月對帳。</p><p role="status" id="accMonthlyMessage"></p><div id="accMonthlyRows"></div></section>
+<dialog class="acc-dialog" id="accReverseDialog"><form><h3 id="accReverseTitle"></h3><p>模擬主管核准，姓名未經身分驗證。</p><div class="acc-controls"><label>操作人<input required name="operator"></label><label>模擬核准人<input required name="approver"></label><label>原因<input required name="reason"></label></div><button class="btn">確認整筆沖回</button> <button type="button" id="accReverseClose">關閉</button><p role="status" id="accReverseStatus"></p></form></dialog>
+<dialog id="accPriceDialog" class="acc-dialog">
+<form id="accountingPriceForm">
+<h3 id="accPriceTitle">編輯售價</h3>
+<div class="acc-controls"><label>計價單位<select id="accBasis" required></select></label><label>預設銷售單價<input id="accPrice" inputmode="decimal" maxlength="15" required></label><label>價格設定人<input id="accPriceOperator" maxlength="80" required></label></div>
+<p class="caption">儲存會追加新的價格版本。</p><p id="accPriceStatus" class="feedback" role="status"></p>
+<div class="actions"><button type="submit" class="btn">保存新售價版本</button><button type="button" class="btn quiet" id="accClosePrice">關閉</button></div>
+</form>
+</dialog>
+<dialog id="accDetailDialog" class="acc-dialog">
+<h3>交易明細</h3><div id="accDetailBody" aria-live="polite"></div>
+<button type="button" class="btn quiet" id="accCloseDetail">關閉</button>
+</dialog>
+</section>
+
 <section class="card stock" id="receiving">
 <div class="step-head"><span class="step-no">2</span><div><h2>進貨入庫</h2><p>選商品、掃描標籤，再填批次和實收數量。確認入庫後，現有庫存會增加。</p></div></div>
 <form id="receiptForm">
@@ -187,6 +276,13 @@
 <label id="receiptWeightLabel" hidden>實收總重量（kg）<input id="receiptWeight" type="number" min="0.001" max="999999" step="0.001"></label>
 </div>
 <p class="caption" id="receiptLotHint"></p>
+<fieldset id="accPurchaseFields" class="fax-fold" hidden><legend>採購價格（模擬）</legend>
+<div class="fields">
+<label>供應商<select id="accSupplier"></select></label>
+<label>計價單位<select id="accPurchaseBasis"></select></label>
+<label>實際採購單價<input id="accPurchasePrice" inputmode="decimal" maxlength="15"></label>
+</div><p id="accPurchaseEstimate" class="caption" aria-live="polite"></p>
+</fieldset>
 <div class="actions"><button id="receiptSubmit" type="submit" class="btn" disabled aria-describedby="receiptHint">確認進貨並入庫</button></div>
 <p id="receiptHint" class="disabled-hint" hidden></p>
 <p class="feedback" id="receiptFeedback" role="status"></p>
@@ -214,6 +310,7 @@
 <div class="fields">
 <label>確認人<select id="shipOperator" required><option value="">請選擇</option><option>Alice</option><option>Ben</option><option>Chloe</option><option>David</option><option>Emma</option></select></label>
 </div>
+<div id="accShipment" class="caption" hidden></div>
 <div class="actions"><button id="shipSubmit" class="btn" disabled aria-describedby="shipHint">確認出貨並扣帳</button></div>
 <p id="shipHint" class="disabled-hint" hidden></p>
 <p class="feedback" id="shipFeedback" role="status"></p>

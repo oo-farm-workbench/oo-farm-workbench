@@ -1,8 +1,18 @@
 <?php
 require_once '/srv/workbench/public/workbench-bootstrap.php';
 require_once '/srv/workbench/lib/order-notify.php';
+if (getenv('OO_FARM_ACCOUNTING_ENABLED') === '1') require_once '/srv/workbench/lib/accounting.php';
 function checkNotify($ok,$label) { if (!$ok) {fwrite(STDERR,"FAIL $label\n");exit(1);} echo "PASS $label\n"; }
 function notifyRequest($payload=null) {
+ if (getenv('OO_FARM_ACCOUNTING_ENABLED') === '1' && ($payload['action'] ?? '') === 'reserve') {
+  global $db;
+  $sku=$payload['sku'];
+  $price=accountingPrices($db)[$sku];
+  $payload['pricing']=['expected_revision'=>0, 'operator'=>'通知測試', 'lines'=>[
+   ['sku_id'=>$sku, 'basis'=>$price['basis'], 'unit_price'=>$price['unit_price'], 'default_price_id'=>$price['price_id']],
+  ]];
+ }
+
  $curl=curl_init(str_replace('line-webhook.php','api.php',getenv('WEBHOOK_URL')));
  curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>['Host: 127.0.0.1:8787','Origin: http://127.0.0.1:8787','Content-Type: application/json']]);
  if ($payload) curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($payload)]);
@@ -37,6 +47,11 @@ checkNotify($code===200&&orderNotifyState($db)[$order]['status']==='sent','409 �
 $before=file('/tmp/order-push.log');
 notifyRequest($payload);notifyRequest(['action'=>'retry-order-notification','source'=>$order]);
 checkNotify(count(file('/tmp/order-push.log'))===count($before),'重複預留與重試不重發');
+if (getenv('OO_FARM_ACCOUNTING_ENABLED') === '1') {
+ $locked=$db->prepare('SELECT COUNT(*) FROM acc_order_price_sets WHERE order_id=?');
+ $locked->execute(['ORD-'.$order]);
+ checkNotify((int)$locked->fetchColumn()===1,'啟用帳務時通知重試與重送只保留一個價格快照');
+}
 $a=json_decode($before[0],true);$b=json_decode($before[1],true);checkNotify($a['key']===$b['key'],'失敗重送沿用 retry key');
 checkNotify(orderNotifyState($db)[$order]['public_number']===$n['public_number'],'重試保持編號');
 $db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$order]);
@@ -60,6 +75,13 @@ $success=notifyWebhook('notify-success','菠菜 1 箱');
 $payload['source']=$success;
 [$code]=notifyRequest($payload);
 checkNotify($code===200&&orderNotifyState($db)[$success]['status']==='sent','LINE 200 確認推送成功');
+// A usable delivery target must also be blocked after the retry window.
+$db->prepare("UPDATE order_notifications SET status='failed', first_attempt=DATE_SUB(NOW(),INTERVAL 25 HOUR)
+    WHERE source_id=?")->execute([$success]);
+$pushCount=count(file('/tmp/order-push.log'));
+notifyRequest(['action'=>'retry-order-notification','source'=>$success]);
+checkNotify(count(file('/tmp/order-push.log'))===$pushCount
+    && str_contains(orderNotifyState($db)[$success]['error_text'],'期限已過'), '收件資料有效仍禁止重送過期 retry key');
 $db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$success]);
 
 // Existing issued numbers must survive requeue; other customers have their own sequence.

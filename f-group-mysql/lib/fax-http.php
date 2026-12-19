@@ -59,8 +59,9 @@ function faxHandleRequest(?callable $clientFactory = null): never
                 throw new FaxException('order_migration_required', 503);
             }
             $type = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
-            $body = file_get_contents('php://input', false, null, 0, 1025);
-            if ($type !== 'application/json' || !is_string($body) || strlen($body) > 1024) {
+            $limit = accountingEnabled($db) ? 65536 : 1024;
+            $body = file_get_contents('php://input', false, null, 0, $limit + 1);
+            if ($type !== 'application/json' || !is_string($body) || strlen($body) > $limit) {
                 throw new FaxException('invalid_fax_order', 422);
             }
             try {
@@ -68,10 +69,14 @@ function faxHandleRequest(?callable $clientFactory = null): never
             } catch (JsonException) {
                 throw new FaxException('invalid_fax_order', 422);
             }
-            if (!is_array($input) || array_keys($input) !== ['order_id'] || !is_string($input['order_id'])) {
+            if (!is_array($input) || array_diff(array_keys($input), ['order_id','pricing']) || !is_string($input['order_id'] ?? null)) {
                 throw new FaxException('invalid_fax_order', 422);
             }
-            $reservation = reserveFaxOrder($db, $input['order_id']);
+            try {
+                $reservation = reserveFaxOrder($db, $input['order_id'], $input['pricing'] ?? null);
+            } catch (DomainException $error) {
+                throw new FaxException('accounting_price_invalid', 422, $error->getMessage());
+            }
             faxJson($reservation, $reservation['shortages'] === [] ? 200 : 409);
         }
 

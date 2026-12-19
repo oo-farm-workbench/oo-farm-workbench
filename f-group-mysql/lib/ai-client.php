@@ -63,13 +63,16 @@ final class FarmAiClient implements FaxRecognitionClient
     private const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
     private const MODEL = 'gemini-3.5-flash-lite';
 
-    private function __construct(private readonly array $config, private readonly string $directory)
+    private bool $sharedDailyBrief = false;
+
+    private function __construct(private readonly array $config, private readonly string $directory, bool $sharedDailyBrief = false)
     {
+        $this->sharedDailyBrief = $sharedDailyBrief;
     }
 
-    public static function fromConfig(): self
+    public static function fromConfig(?string $accountingModel = null, ?string $privateConfig = null, bool $sharedDailyBrief = false): self
     {
-        $file = farmAiConfigPath();
+        $file = $privateConfig === null ? farmAiConfigPath() : farmAiPrivatePath($privateConfig);
 
         ob_start();
         try {
@@ -107,7 +110,15 @@ final class FarmAiClient implements FaxRecognitionClient
             throw new FarmAiException('configuration');
         }
 
-        return new self($config, $directory);
+        if ($accountingModel !== null) {
+            if (!in_array($accountingModel, ['gemini-3.5-flash-lite','gemini-3.1-flash-lite'], true)) {
+                throw new FarmAiException('configuration');
+            }
+            $config['model'] = $accountingModel;
+            $config['timeout_seconds'] = min(15, $config['timeout_seconds']);
+            $config['max_output_tokens'] = min(1000, $config['max_output_tokens']);
+        }
+        return new self($config, $directory, $sharedDailyBrief);
     }
 
     public function provider(): string
@@ -160,6 +171,18 @@ final class FarmAiClient implements FaxRecognitionClient
                 throw new FarmAiException(curl_errno($handle) === CURLE_OPERATION_TIMEDOUT ? 'timeout' : 'transport_error');
             }
             if ($status !== 200) {
+                // Only include parameter paths and canonical codes, never provider text or credentials.
+                $error = json_decode($body, true, 32)['error'] ?? [];
+                if (is_array($error) && preg_match('/^[A-Z_]{2,50}$/D', (string)($error['status'] ?? ''))) {
+                    $metadata['provider_status'] = $error['status'];
+                    foreach ((array)($error['details'] ?? []) as $detail) {
+                        foreach ((array)($detail['fieldViolations'] ?? []) as $violation) {
+                            $field = $violation['field'] ?? null;
+                            if (is_string($field) && preg_match('/^(?:input|model|generation_config|response_format|system_instruction)(?:[.][a-z_]+|\[\d+\])*$/D', $field))
+                                $metadata['invalid_fields'][] = $field;
+                        }
+                    }
+                }
                 throw new FarmAiException(match ($status) {
                     400, 422 => 'invalid_request',
                     401, 403 => 'key_or_access',
@@ -282,49 +305,58 @@ final class FarmAiClient implements FaxRecognitionClient
             if (!flock($lock, LOCK_EX)) {
                 throw new FarmAiException('quota_unavailable');
             }
-            $path = $this->directory . '/rate-limit.json';
             $now = time();
             $dayStart = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('America/Los_Angeles'))
                 ->setTime(0, 0)->getTimestamp();
-            $previous = is_file($path) ? json_decode((string)@file_get_contents($path), true, 32, JSON_THROW_ON_ERROR) : [];
-            if (!is_array($previous) || !array_is_list($previous)) {
-                throw new FarmAiException('quota_unavailable');
+            $path = $this->directory . '/rate-limit.json';
+            [$times,$minute,$day] = self::quotaCounts($path,$now,$dayStart);
+            $maxMinute=$this->config['requests_per_minute'];
+            $maxDay=$this->config['requests_per_day'];
+            if ($this->sharedDailyBrief) {
+                $featurePath = $this->directory . '/daily-brief-rate-limit.json';
+                [$featureTimes,$featureMinute,$featureDay] = self::quotaCounts($featurePath,$now,$dayStart);
+                // Leave a rolling minute slot and a daily reserve for document recognition.
+                $reserved = filter_var(getenv('OO_FARM_DAILY_BRIEF_FAX_RESERVE_PER_DAY'), FILTER_VALIDATE_INT,
+                    ['options'=>['min_range'=>1,'max_range'=>10000]]);
+                $maxMinute-=1;
+                $maxDay-=$reserved===false?5:$reserved;
+                if ($featureMinute>=2 || $featureDay>=20)throw new FarmAiException('local_quota');
             }
-            $retained = [];
-            $minute = 0;
-            $day = 0;
-            foreach ($previous as $time) {
-                if (!is_int($time) || $time > $now) {
-                    throw new FarmAiException('quota_unavailable');
-                }
-                if ($time >= $dayStart || $time > $now - 60) {
-                    $retained[] = $time;
-                    $day += (int)($time >= $dayStart);
-                    $minute += (int)($time > $now - 60);
-                }
-            }
-            if ($minute >= $this->config['requests_per_minute'] || $day >= $this->config['requests_per_day']) {
-                throw new FarmAiException('local_quota');
-            }
-            $retained[] = $now;
-            $encoded = json_encode($retained, JSON_THROW_ON_ERROR);
-            $temporary = @tempnam($this->directory, 'quota-');
-            if ($temporary === false) {
-                throw new FarmAiException('quota_unavailable');
-            }
-            try {
-                if (@file_put_contents($temporary, $encoded) !== strlen($encoded) || !@rename($temporary, $path)) {
-                    throw new FarmAiException('quota_unavailable');
-                }
-            } finally {
-                if (is_file($temporary)) {
-                    @unlink($temporary);
-                }
-            }
+            if ($minute >= $maxMinute || $day >= $maxDay)throw new FarmAiException('local_quota');
+            // Both ledgers share one lock. A partial filesystem failure only consumes capacity.
+            if ($this->sharedDailyBrief)self::writeQuota($featurePath,[...$featureTimes,$now]);
+            self::writeQuota($path,[...$times,$now]);
         } catch (JsonException) {
             throw new FarmAiException('quota_unavailable');
         } finally {
             fclose($lock);
+        }
+    }
+
+    private static function quotaCounts(string $path,int $now,int $dayStart): array
+    {
+        $previous=is_file($path)?json_decode((string)@file_get_contents($path),true,32,JSON_THROW_ON_ERROR):[];
+        if(!is_array($previous)||!array_is_list($previous))throw new FarmAiException('quota_unavailable');
+        $times=[];$minute=0;$day=0;
+        foreach($previous as $time){
+            if(!is_int($time)||$time>$now)throw new FarmAiException('quota_unavailable');
+            $minute+=(int)($time>$now-60);
+            $day+=(int)($time>=$dayStart);
+            if($time>=$dayStart||$time>$now-60)$times[]=$time;
+        }
+        return [$times,$minute,$day];
+    }
+
+    private static function writeQuota(string $path,array $times): void
+    {
+        $encoded=json_encode($times,JSON_THROW_ON_ERROR);
+        $temporary=@tempnam(dirname($path),'quota-');
+        if($temporary===false)throw new FarmAiException('quota_unavailable');
+        try{
+            if(@file_put_contents($temporary,$encoded)!==strlen($encoded)||!@rename($temporary,$path))
+                throw new FarmAiException('quota_unavailable');
+        }finally{
+            if(is_file($temporary))@unlink($temporary);
         }
     }
 }

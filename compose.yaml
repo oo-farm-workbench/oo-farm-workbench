@@ -4,7 +4,7 @@ services:
     image: mariadb:11.4
     environment:
       MARIADB_DATABASE: oo_farm_demo
-      MARIADB_USER: oo_farm
+      MARIADB_USER: ${OO_FARM_DB_USER:-oo_farm}
       MARIADB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
     volumes:
@@ -29,9 +29,19 @@ services:
     build: .
     environment:
       OO_FARM_DB_DSN: "mysql:host=db;dbname=oo_farm_demo;charset=utf8mb4"
-      OO_FARM_DB_USER: oo_farm
+      OO_FARM_DB_USER: ${OO_FARM_DB_USER:-oo_farm}
       OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
       OO_FARM_LOCAL_HOST: 127.0.0.1:${OO_FARM_PORT:-8787},localhost:${OO_FARM_PORT:-8787}
+      OO_FARM_ACCOUNTING_ENABLED: ${OO_FARM_ACCOUNTING_ENABLED:-0}
+      OO_FARM_ACCOUNTING_SCHEMA: ${OO_FARM_ACCOUNTING_SCHEMA:-}
+      OO_FARM_ACCOUNTING_GATEWAY_TOKEN: ${OO_FARM_ACCOUNTING_GATEWAY_TOKEN:-}
+      OO_FARM_AI_CONFIG: /oo-farm-ai/oo-farm-ai-config.php
+      OO_FARM_GEMINI_API_KEY: ${OO_FARM_GEMINI_API_KEY:-}
+      OO_FARM_AI_REQUESTS_PER_MINUTE: ${OO_FARM_AI_REQUESTS_PER_MINUTE:-10}
+      OO_FARM_AI_REQUESTS_PER_DAY: ${OO_FARM_AI_REQUESTS_PER_DAY:-500}
+      OO_FARM_DAILY_BRIEF_ENABLED: ${OO_FARM_DAILY_BRIEF_ENABLED:-0}
+      OO_FARM_DAILY_BRIEF_SCHEMA: ${OO_FARM_DAILY_BRIEF_SCHEMA:-}
+      OO_FARM_DAILY_BRIEF_FAX_RESERVE_PER_DAY: ${OO_FARM_DAILY_BRIEF_FAX_RESERVE_PER_DAY:-5}
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       # 加好友綁定客戶時用 LINE reply API 回覆（lib/line-customer.php）；沒設定就只記等待狀態、不回覆
       OO_FARM_LINE_CHANNEL_ACCESS_TOKEN: ${OO_FARM_LINE_CHANNEL_ACCESS_TOKEN:-}
@@ -48,6 +58,9 @@ services:
       - ./f-group-mysql/public:/srv/workbench/public:ro
       - ./f-group-mysql/lib:/srv/workbench/lib:ro
       - ./f-group-mysql/cli:/tools:ro
+      - ./f-group-mysql/migrations:/srv/workbench/migrations:ro
+      - ./docker/oo-farm-ai-config.php:/oo-farm-ai/oo-farm-ai-config.php:ro
+      - oo-farm-ai-private:/oo-farm-ai/oo-farm-ai-private
       # 傳真客戶／商品別名（同 compose.coolify.yaml）
       - "./F組_模擬資料集/01_master_data.json:/srv/workbench/data/01_master_data.json:ro"
     depends_on:
@@ -61,7 +74,7 @@ services:
     command: ["php", "/tools/process-line-audio.php", "--loop"]
     environment:
       OO_FARM_DB_DSN: "mysql:host=db;dbname=oo_farm_demo;charset=utf8mb4"
-      OO_FARM_DB_USER: oo_farm
+      OO_FARM_DB_USER: ${OO_FARM_DB_USER:-oo_farm}
       OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
       OO_FARM_LINE_CHANNEL_ACCESS_TOKEN: ${OO_FARM_LINE_CHANNEL_ACCESS_TOKEN:-}
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-http://speech:8080/inference}
@@ -100,7 +113,7 @@ services:
     profiles: ["db-tools"]
     environment:
       PMA_HOST: db
-      PMA_USER: oo_farm
+      PMA_USER: ${OO_FARM_DB_USER:-oo_farm}
       PMA_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
       PMA_ABSOLUTE_URI: http://127.0.0.1:${OO_FARM_PMA_PORT:-8789}/
       OO_FARM_PMA_HOST: 127.0.0.1:${OO_FARM_PMA_PORT:-8789}
@@ -112,4 +125,5 @@ services:
       db:
         condition: service_healthy
 volumes:
+  oo-farm-ai-private:
   store:

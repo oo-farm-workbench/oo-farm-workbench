@@ -2,8 +2,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/fax-pending-orders.php';
+require_once __DIR__ . '/accounting.php';
 
-function reserveFaxOrder(PDO $db, string $orderId): array
+function reserveFaxOrder(PDO $db, string $orderId, mixed $pricing = null): array
 {
     if (!preg_match('/^ORD-(SRC-FAX-([a-f0-9]{24}))$/D', $orderId, $identity)) {
         throw new FaxException('invalid_fax_order', 422);
@@ -66,6 +67,7 @@ function reserveFaxOrder(PDO $db, string $orderId): array
         if ($update->rowCount() !== 1) {
             throw new FaxException('fax_order_status_conflict', 409);
         }
+        if (accountingEnabled($db)) accountingLockPrices($db, $orderId, $pricing, true);
         $db->commit();
         return ['order_id' => $orderId, 'status' => 'reserved', 'already_reserved' => false, 'shortages' => []];
     } catch (Throwable $error) {

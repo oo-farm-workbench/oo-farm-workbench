@@ -4,27 +4,30 @@ require_once dirname(__DIR__) . '/public/voice-order-fields.php';
 require_once __DIR__ . '/line-customer.php';
 
 function orderNotifyReady(PDO $db, bool $create = false): bool {
-    if ($create) {
-        $db->exec('CREATE TABLE IF NOT EXISTS line_delivery_targets (
+    $ready = (int)$db->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()
+        AND table_name IN ('line_delivery_targets','order_notifications','order_number_sequences',
+            'customer_order_number_sequences','line_order_acknowledgements')")->fetchColumn() === 5;
+    if ($ready || !$create) return $ready;
+    if ($db->inTransaction()) throw new LogicException('Notification schema cannot be created inside a transaction.');
+    $db->exec('CREATE TABLE IF NOT EXISTS line_delivery_targets (
  sender_code VARCHAR(12) PRIMARY KEY, encrypted_user TEXT NOT NULL
 ) ENGINE=InnoDB');
-        $db->exec("CREATE TABLE IF NOT EXISTS order_notifications (
+    $db->exec("CREATE TABLE IF NOT EXISTS order_notifications (
  source_id VARCHAR(64) PRIMARY KEY, public_number VARCHAR(32) UNIQUE,
  retry_key CHAR(36) NOT NULL, status VARCHAR(24) NOT NULL DEFAULT 'pending',
  first_attempt DATETIME NULL, error_text VARCHAR(200) NULL, sent_at DATETIME NULL
 ) ENGINE=InnoDB");
-        $db->exec('CREATE TABLE IF NOT EXISTS order_number_sequences (
+    $db->exec('CREATE TABLE IF NOT EXISTS order_number_sequences (
  number_date CHAR(8) PRIMARY KEY, last_number INT NOT NULL
 ) ENGINE=InnoDB');
-        $db->exec('CREATE TABLE IF NOT EXISTS customer_order_number_sequences (
+    $db->exec('CREATE TABLE IF NOT EXISTS customer_order_number_sequences (
  customer_id VARCHAR(24) NOT NULL, number_date CHAR(8) NOT NULL, last_number INT NOT NULL,
  PRIMARY KEY (customer_id, number_date)
 ) ENGINE=InnoDB');
-        $db->exec('CREATE TABLE IF NOT EXISTS line_order_acknowledgements (
+    $db->exec('CREATE TABLE IF NOT EXISTS line_order_acknowledgements (
  source_id VARCHAR(64) PRIMARY KEY
 ) ENGINE=InnoDB');
-    }
-    return (bool)$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='order_notifications'")->fetchColumn();
+    return true;
 }
 // Only encrypted delivery identifiers are stored; state API never selects this table.
 // Keep the LINE channel secret stable, or re-collect targets on the next inbound message.
@@ -84,12 +87,13 @@ function orderNotifySend(PDO $db, string $source): void {
     $q=$db->prepare('SELECT GET_LOCK(?, 0)'); $q->execute([$lock]);
     if (!$q->fetchColumn()) return;
     try {
-        $q=$db->prepare("SELECT * FROM order_notifications WHERE source_id=?");
+        $q=$db->prepare("SELECT *, first_attempt < DATE_SUB(NOW(), INTERVAL 23 HOUR) AS retry_expired
+            FROM order_notifications WHERE source_id=?");
         $q->execute([$source]); $n=$q->fetch();
         $q=$db->prepare('SELECT status FROM orders WHERE source_id=?'); $q->execute([$source]);
         if (!$n || $n['status']==='sent' || $q->fetchColumn()!=='reserved') return;
         // LINE retry keys expire after 24h: never risk duplicate delivery after that window.
-        if ($n['first_attempt'] && strtotime($n['first_attempt']) < time()-23*3600) throw new RuntimeException('重試期限已過，請人工核對 LINE 紀錄；勿重複建單。');
+        if ((int)$n['retry_expired'] === 1) throw new RuntimeException('重試期限已過，請人工核對 LINE 紀錄；勿重複建單。');
         $to=orderTarget($db,$source);
         if (!$to) throw new RuntimeException('沒有可用的 LINE 收件資料，無法通知；請客戶再傳訊息後重試。');
         $token=getenv('OO_FARM_LINE_CHANNEL_ACCESS_TOKEN');

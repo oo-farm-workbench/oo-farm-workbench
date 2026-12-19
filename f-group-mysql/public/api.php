@@ -5,6 +5,7 @@ require_once __DIR__ . '/voice-order-fields.php';
 require_once dirname(__DIR__) . '/lib/order-notify.php';
 require_once dirname(__DIR__) . '/lib/line-customer.php';
 require_once dirname(__DIR__) . '/lib/inbox-filter.php';
+require_once dirname(__DIR__) . '/lib/accounting.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -230,7 +231,7 @@ function state(PDO $db): array {
         'dismissed_demo' => demoDismissed($db),
         'trash' => array_merge(inboxTrash($db, $dismissReady), demoTrash($db)),
         'filtered' => array_merge($filteredLine, $filteredPhone), 'filter_keywords' => $filterKeywords,
-        'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')];
+        'line_ready' => (bool)getenv('OO_FARM_LINE_CHANNEL_SECRET')] + (accountingEnabled($db) ? ['accounting' => accountingState($db)] : []);
 }
 
 function measure($raw, string $field = '數量'): float {
@@ -300,6 +301,7 @@ function postReceipt(PDO $db, array $input): void {
         (receipt_id,sku_id,lot_reference,quantity,quantity_kg,operator_name,photo_mime,photo,request_digest)
         VALUES (?,?,?,?,?,?,?,?,?)")->execute([$id,$sku,$lot,$quantity,$weight,$operator,$mime,$photo,$digest]);
     $db->prepare("UPDATE products SET on_hand_kg = on_hand_kg + ? WHERE sku_id = ?")->execute([$weight,$sku]);
+    if (accountingEnabled($db)) accountingPostReceipt($db, $id, $input, $digest);
 }
 
 /**
@@ -308,6 +310,8 @@ function postReceipt(PDO $db, array $input): void {
  * 照片與確認人整單共用一份。呼叫前要先 shipmentLinesReady($db, true)（在交易外）。
  */
 function postShipment(PDO $db, string $orderId, array $input): void {
+    $accounting = accountingEnabled($db);
+    if ($accounting && accountingShipmentReplay($db, $orderId, $input)) return;
     $stmt = $db->prepare("SELECT o.status, l.line_no, l.sku_id, l.quantity, l.quantity_kg, p.name, p.specification,
         p.barcode, p.source_unit, p.conversion_mode, a.available_kg FROM orders o JOIN order_lines l USING(order_id)
         JOIN products p USING(sku_id) JOIN inventory_availability a USING(sku_id)
@@ -376,6 +380,7 @@ function postShipment(PDO $db, string $orderId, array $input): void {
         $stock->execute([$item['quantity_kg'], $item['sku_id']]);
     }
     $db->prepare("UPDATE orders SET status = 'shipped' WHERE order_id = ?")->execute([$orderId]);
+    if ($accounting) accountingPostShipment($db, $orderId, $input);
 }
 
 try {
@@ -419,6 +424,22 @@ try {
     $input = json_decode(file_get_contents('php://input'), true, 32, JSON_THROW_ON_ERROR);
     if (!is_array($input)) {
         throw new DomainException('請求格式錯誤：請傳送 JSON 物件。');
+    }
+    if (in_array($input['action'] ?? '', ['accounting-price','accounting-confirm-reserved'], true)) {
+        if (!accountingEnabled($db)) throw new DomainException('此站未開放帳務。');
+        $db->beginTransaction();
+        lockWorkbenchInventory($db);
+        if ($input['action'] === 'accounting-price') {
+            accountingSaveDefault($db,$input);
+        } else {
+            $orderId = accountingText($input['order_id'] ?? null,40,'訂單編號');
+            $existing = accountingLatest($db,$orderId);
+            accountingLockPrices($db,$orderId,$input['pricing'] ?? null,false,$existing === false);
+        }
+        $snapshot = state($db);
+        $db->commit();
+        echo json_encode($snapshot, JSON_THROW_ON_ERROR);
+        exit;
     }
     // 傳真訂單的出貨走這裡（與 LINE／電話同一套整單出貨核對）；預留、取消在傳真訂單詳情，修改回到傳真核對重新送出。
     $faxShipment = ($input['action'] ?? '') === 'ship' && is_string($input['source'] ?? null)
@@ -699,6 +720,7 @@ try {
         foreach ($lines as $index => [$sku, $quantity, $weight]) {
             $insertLine->execute([$orderId, $index + 1, $sku, $quantity, $weight]);
         }
+        if (accountingEnabled($db)) accountingLockPrices($db, $orderId, $input['pricing'] ?? null, $status !== 'reserved');
     }
     // 這個 LINE 帳號還沒有對應客戶就記住（已有對應不覆蓋，前端會提示是否更新）。
     if ($action === 'reserve' && ($isLine || $isPhone)) lineCustomerRemember($db, $source, $customer);

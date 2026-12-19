@@ -7,3 +7,5 @@ F組_模擬資料集/** -text
 /tests/fixtures/fax/instruction.pdf binary
 /tests/fixtures/fax/multiple-text.pdf binary
 /tests/fixtures/fax/scanned.pdf binary
+
+/tests/fixtures/fax/*_2026-12-1[0-4].pdf binary
