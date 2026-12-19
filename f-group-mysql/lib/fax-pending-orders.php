@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/fax-review-store.php';
+require_once __DIR__ . '/order-numbers.php';
 
 function faxOrderSchemaReady(PDO $db): bool
 {
@@ -19,6 +20,12 @@ function faxOrderLink(PDO $db, string $id): ?array
         WHERE l.fax_id = ?");
     $statement->execute([$id]);
     $link = $statement->fetch();
+    if ($link && orderNumbersReady($db)) {
+        // 對外訂單編號（lib/order-numbers.php），傳真核對畫面顯示用
+        $number = $db->prepare('SELECT order_no FROM orders WHERE order_id = ?');
+        $number->execute([$link['order_id']]);
+        $link['order_no'] = $number->fetchColumn() ?: null;
+    }
     return $link ? $link + ['creator_identity' => 'self_reported'] : null;
 }
 

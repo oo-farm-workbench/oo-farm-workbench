@@ -328,16 +328,16 @@ function shipmentCheck() {
 
 document.addEventListener("farm:state", event => {
   const previous = shipOrder.value;
-  const normalize = (id, lines, fax) => ({id, fax, status:"reserved", lines:lines.map(item => ({line_no:Number(item.line_no),
+  const normalize = (id, lines, fax, number) => ({id, fax, number, status:"reserved", lines:lines.map(item => ({line_no:Number(item.line_no),
     sku:item.sku ?? item.sku_id, quantity:item.quantity, quantity_kg:item.quantity_kg}))});
   const reserved = [
     ...event.detail.orders.filter(order => order.status === "reserved")
-      .map(order => normalize(order.id, order.lines ?? [{line_no:1, ...order}], false)),
-    ...(event.detail.fax_reserved_orders ?? []).map(order => normalize(order.source_id, order.lines, true)),
+      .map(order => normalize(order.id, order.lines ?? [{line_no:1, ...order}], false, order.order_no)),
+    ...(event.detail.fax_reserved_orders ?? []).map(order => normalize(order.source_id, order.lines, true, order.order_no)),
   ];
   shipOrders.clear();
   for (const order of reserved) shipOrders.set(order.id, order);
-  shipOrder.replaceChildren(...reserved.map(order => new Option((order.fax ? "傳真 " : "") + order.id + " · "
+  shipOrder.replaceChildren(...reserved.map(order => new Option((order.fax ? "傳真 " : "") + (order.number ?? order.id) + " · "
     + display(order.lines[0].sku) + (order.lines.length > 1 ? " 等 " + order.lines.length + " 項" : ""), order.id)));
   if (reserved.some(order => order.id === previous)) shipOrder.value = previous;
   get("shipSampleLinks").replaceChildren(...Object.entries(shippingSamples).filter(([sku]) => products.has(sku)).map(([sku, sample]) => {
@@ -362,7 +362,7 @@ document.addEventListener("farm:state", event => {
     photo.target = "_blank";
     photo.rel = "noopener";
     photo.textContent = "查看佐證照片";
-    entry.append(orderId + " · " + rows.map(shipment => display(shipment.sku_id) + " · " +
+    entry.append((rows[0].order_no ?? orderId) + " · " + rows.map(shipment => display(shipment.sku_id) + " · " +
       Number(shipment.quantity_kg) + " kg · 批次 " + shipment.lot_reference).join("；") + " · " +
       rows[0].operator_name + " · " + rows[0].shipped_at + "　", photo);
     return entry;

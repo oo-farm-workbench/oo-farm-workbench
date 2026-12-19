@@ -125,7 +125,7 @@ function reportCsv(PDO $db,array $input,string $type): iterable
         yield ['SKU','商品名稱','商品類別','包裝規格','計價單位','有效售價','價格版本','生效時間（台北）','價格來源','來源參照'];
         yield from reportPrices($db,$input);
     } elseif ($type==='transactions') {
-        [$where,$params]=accountingTransactionFilter($input);
+        [$where,$params]=accountingTransactionFilter($input,$db);
         yield reportTransactionHeaders();
         yield from reportTransactions($db,$where,$params);
     } elseif ($type==='balances' || $type==='payments') {

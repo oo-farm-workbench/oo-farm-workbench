@@ -493,7 +493,7 @@
       else if (state.resubmit && state.revision !== context?.revision) followUp = orderMessages.review_version_conflict;
       else if (state.resubmit && state.enabled) followUp = "核對版本 " + state.revision + " 可重新送出；送出後訂單回到待覆核，需重新整單預留。";
       else if (state.reason && state.reason !== "order_exists") followUp = orderMessages[state.reason] ?? "目前無法重新送出。";
-      orderStatus.textContent = state.order.order_id + " · " +
+      orderStatus.textContent = (state.order.order_no ?? state.order.order_id) + " · " +
         (orderStatusLabels[state.order.status] ?? state.order.status) +
         " · 建單版本 " + state.order.review_revision_no + (followUp ? "。" + followUp : "");
     } else if (context?.creatingOrder) {

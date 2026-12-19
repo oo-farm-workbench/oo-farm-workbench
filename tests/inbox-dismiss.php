@@ -31,7 +31,7 @@ $db->prepare("INSERT INTO line_inbox (message_id, source_id, sender_code, raw_te
     ->execute(['dismiss-test-1', $line, '刪除驗證：高麗菜 2 箱']);
 $db->prepare("INSERT INTO line_inbox (message_id, source_id, sender_code, raw_text, received_at) VALUES (?, ?, 'TESTSENDER01', ?, NOW())")
     ->execute(['dismiss-test-2', $reserved, '刪除驗證：已預留']);
-$db->prepare("INSERT INTO phone_inbox (source_id, raw_text, call_date, received_at, review_note) VALUES (?, '刪除驗證電話', CURDATE(), NOW(), '')")
+$db->prepare("INSERT INTO phone_inbox (source_id, raw_text, call_date, received_at, review_note) VALUES (?, '刪除驗證電話：小白菜 1 袋', CURDATE(), NOW(), '')")
     ->execute([$phone]);
 $customer = $db->query("SELECT customer_id FROM customers ORDER BY customer_id LIMIT 1")->fetchColumn();
 $db->prepare("INSERT INTO orders (order_id, source_id, customer_id, channel, received_date, status, delivery_date)

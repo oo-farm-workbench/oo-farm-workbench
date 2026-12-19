@@ -59,7 +59,9 @@ unlink('/tmp/order-push-mode');
 
 // Legacy hash-only source: reservation succeeds, operator sees why delivery cannot happen.
 $legacy='SRC-LINE-'.substr(hash('sha256','notify-legacy'),0,26);
-$db->prepare("INSERT INTO line_inbox (message_id,source_id,sender_code,raw_text,received_at) VALUES ('notify-legacy',?,'oldhashonly','菠菜 1 箱',NOW())")->execute([$legacy]);
+// 收件時間用台北時間（和 webhook 一樣），訂單編號的日期＝接單日。
+$db->prepare("INSERT INTO line_inbox (message_id,source_id,sender_code,raw_text,received_at) VALUES ('notify-legacy',?,'oldhashonly','菠菜 1 箱',?)")
+    ->execute([$legacy,(new DateTimeImmutable('now',new DateTimeZone('Asia/Taipei')))->format('Y-m-d H:i:s')]);
 $payload['source']=$legacy;
 [$code,$state]=notifyRequest($payload);
 $nLegacy=orderNotifyState($db)[$legacy];
@@ -84,10 +86,13 @@ checkNotify(count(file('/tmp/order-push.log'))===$pushCount
     && str_contains(orderNotifyState($db)[$success]['error_text'],'期限已過'), '收件資料有效仍禁止重送過期 retry key');
 $db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$success]);
 
-// Existing issued numbers must survive requeue; other customers have their own sequence.
+// 舊格式通知編號（改號前產生的）：重新排入時改用訂單編號，舊號留在對照表、用舊號查得到；other customers have their own sequence.
 $db->prepare("UPDATE order_notifications SET public_number='20261216-099' WHERE source_id=?")->execute([$legacy]);
 $db->beginTransaction(); orderNotifyQueue($db,$legacy); $db->commit();
-checkNotify(orderNotifyState($db)[$legacy]['public_number']==='20261216-099','舊格式編號不因重試或重新預留而改號');
+checkNotify(orderNotifyState($db)[$legacy]['public_number']===$nLegacy['public_number'],'舊格式通知編號改成訂單編號');
+checkNotify((orderNumberLookup($db,'20261216-099')['order_no'] ?? null)===$nLegacy['public_number'],'舊格式編號仍可查到同一張單');
+$q=$db->prepare('SELECT order_no FROM orders WHERE source_id=?');$q->execute([$legacy]);
+checkNotify($q->fetchColumn()===$nLegacy['public_number'],'通知編號與 orders.order_no 一致');
 $day=(new DateTimeImmutable('now',new DateTimeZone('Asia/Taipei')))->format('ymd');
 $seq=(int)substr($n['public_number'],strrpos($n['public_number'],'-')+1);
 checkNotify($nLegacy['public_number']==='C01-'.$day.'-'.str_pad((string)($seq+1),2,'0',STR_PAD_LEFT),'同客戶同日流水號遞增');

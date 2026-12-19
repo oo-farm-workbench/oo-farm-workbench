@@ -74,3 +74,6 @@ docker exec "$tag-app" php /tests/line-broadcast.php
 
 # 訂購回覆、預留後通知、持久化編號、重試與隱私
 docker exec "$tag-app" php /tests/order-notify.php
+
+# 訂單編號全部改成 客戶代碼-接單日-流水號：預覽、執行、依建立時間、舊號查詢、可重跑（放最後，會重編全部訂單）
+docker exec "$tag-app" php /tests/order-renumber.php

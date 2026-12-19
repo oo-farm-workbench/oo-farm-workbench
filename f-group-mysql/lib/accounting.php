@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/order-numbers.php';
 
 function accountingEnabled(PDO $db): bool
 {
@@ -356,7 +357,7 @@ function accountingRangeDate(mixed $value): DateTimeImmutable
     return $date;
 }
 
-function accountingTransactionFilter(array $input): array
+function accountingTransactionFilter(array $input, ?PDO $db = null): array
 {
     $now = new DateTimeImmutable('now',new DateTimeZone('Asia/Taipei'));
     $monthStart = $now->modify('first day of this month')->format('Y-m-d');
@@ -374,15 +375,19 @@ function accountingTransactionFilter(array $input): array
         $params[] = $kind;
     }
     if ($source !== '') {
-        $where .= ' AND LOCATE(?,COALESCE(d.shipment_order_id,d.receipt_id)) > 0';
+        // 也可以用訂單編號（新號或舊號）搜尋：lib/order-numbers.php 對應回內部單號。
+        $ids = $db && function_exists('orderNumberSearchIds') ? orderNumberSearchIds($db,$source) : [];
+        $where .= ' AND (LOCATE(?,COALESCE(d.shipment_order_id,d.receipt_id)) > 0'
+            . ($ids ? ' OR d.shipment_order_id IN (' . implode(',',array_fill(0,count($ids),'?')) . ')' : '') . ')';
         $params[] = $source;
+        array_push($params,...$ids);
     }
     return [$where,$params];
 }
 
 function accountingOverview(PDO $db,array $input): array
 {
-    [$where,$params]=accountingTransactionFilter($input);
+    [$where,$params]=accountingTransactionFilter($input,$db);
     $now=new DateTimeImmutable('now',new DateTimeZone('Asia/Taipei'));
     $monthStart=$now->modify('first day of this month')->format('Y-m-d');
     $monthEnd=$now->modify('last day of this month')->format('Y-m-d');

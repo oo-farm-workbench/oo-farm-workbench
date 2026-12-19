@@ -2,12 +2,15 @@
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/public/voice-order-fields.php';
 require_once __DIR__ . '/line-customer.php';
+require_once __DIR__ . '/order-numbers.php';
 
 function orderNotifyReady(PDO $db, bool $create = false): bool {
     $ready = (int)$db->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()
         AND table_name IN ('line_delivery_targets','order_notifications','order_number_sequences',
             'customer_order_number_sequences','line_order_acknowledgements')")->fetchColumn() === 5;
+    if ($ready && $create) orderNumbersReady($db, true);
     if ($ready || !$create) return $ready;
+    orderNumbersReady($db, true);
     if ($db->inTransaction()) throw new LogicException('Notification schema cannot be created inside a transaction.');
     $db->exec('CREATE TABLE IF NOT EXISTS line_delivery_targets (
  sender_code VARCHAR(12) PRIMARY KEY, encrypted_user TEXT NOT NULL
@@ -68,7 +71,19 @@ function orderAckClaim(PDO $db, string $source, string $text): bool {
 function orderNotifyQueue(PDO $db, string $source): void {
     $q=$db->prepare('SELECT 1 FROM order_notifications WHERE source_id=?');
     $q->execute([$source]);
-    if ($q->fetchColumn()) return;
+    if ($q->fetchColumn()) {
+        // 已有通知：只確認訂單編號一致（舊號會記進對照表，通知改用訂單編號）
+        orderNumberFor($db, 'ORD-' . $source);
+        return;
+    }
+    // 訂單編號存在 orders.order_no（lib/order-numbers.php：客戶代碼-接單日YYMMDD-流水號），通知沿用同一個號碼。
+    $number = orderNumberFor($db, 'ORD-' . $source);
+    if ($number !== null) {
+        $hex=bin2hex(random_bytes(16));
+        $uuid=substr($hex,0,8).'-'.substr($hex,8,4).'-4'.substr($hex,13,3).'-8'.substr($hex,17,3).'-'.substr($hex,20);
+        $db->prepare('INSERT INTO order_notifications (source_id, public_number, retry_key) VALUES (?, ?, ?)')->execute([$source,$number,$uuid]);
+        return;
+    }
     $day=(new DateTimeImmutable('now', new DateTimeZone('Asia/Taipei')))->format('Ymd');
     $q=$db->prepare('SELECT customer_id FROM orders WHERE source_id=?');
     $q->execute([$source]);

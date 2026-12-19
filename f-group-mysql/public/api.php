@@ -85,13 +85,16 @@ function shipmentLinesReady(PDO $db, bool $create = false): bool {
 
 function state(PDO $db): array {
     $dismissReady = inboxDismissReady($db);
+    // 對外訂單編號（lib/order-numbers.php）：讀取時補上新進、還沒編號的單（交易中不跑）。
+    orderNumbersSweep($db);
+    $numbers = orderNumberMap($db);
     $products = $db->query("SELECT p.sku_id, p.name, p.category, p.specification AS spec,
         p.barcode, p.source_unit, p.conversion_mode AS mode, p.kg_per_unit AS factor,
         a.on_hand_kg, a.reserved_kg FROM products p JOIN inventory_availability a USING(sku_id)
         ORDER BY p.sku_id")->fetchAll();
     // 一單一筆，明細放在 lines；sku／quantity／quantity_kg 是第 1 項（給舊版前端相容用）。
     $orders = [];
-    foreach ($db->query("SELECT o.source_id AS id, l.line_no, l.sku_id AS sku, l.quantity,
+    foreach ($db->query("SELECT o.source_id AS id, o.order_id, l.line_no, l.sku_id AS sku, l.quantity,
         l.quantity_kg, o.delivery_date AS date, o.channel, o.status
         FROM orders o JOIN order_lines l USING(order_id)
         WHERE o.status IN ('reserved','shipped','cancelled')
@@ -99,7 +102,8 @@ function state(PDO $db): array {
         ORDER BY o.order_id, l.line_no") as $row) {
         $orders[$row['id']] ??= ['id' => $row['id'], 'sku' => $row['sku'], 'quantity' => $row['quantity'],
             'quantity_kg' => $row['quantity_kg'], 'date' => $row['date'], 'channel' => $row['channel'],
-            'status' => $row['status'], 'lines' => []];
+            'status' => $row['status'], 'order_no' => $numbers[$row['order_id']]['order_no'] ?? null,
+            'notified_old' => $numbers[$row['order_id']]['notified_old'] ?? [], 'lines' => []];
         $orders[$row['id']]['lines'][] = ['line_no' => (int)$row['line_no'], 'sku' => $row['sku'],
             'quantity' => $row['quantity'], 'quantity_kg' => $row['quantity_kg']];
     }
@@ -116,6 +120,8 @@ function state(PDO $db): array {
             ORDER BY s.shipped_at DESC, s.order_id, line_no"
         : "SELECT s.order_id, 1 AS line_no, s.sku_id, s.lot_reference, s.quantity, s.quantity_kg,
             s.operator_name, s.shipped_at FROM shipments s ORDER BY s.shipped_at DESC, s.order_id")->fetchAll();
+    foreach ($shipments as &$shipment) $shipment['order_no'] = $numbers[$shipment['order_id']]['order_no'] ?? null;
+    unset($shipment);
     $receipts = $db->query("SELECT receipt_id, sku_id, lot_reference, quantity, quantity_kg,
         operator_name, received_at FROM receipts ORDER BY received_at DESC, receipt_id DESC LIMIT 25")->fetchAll();
     $customers = $db->query("SELECT customer_id, display_name FROM customers ORDER BY customer_id")->fetchAll();
@@ -187,12 +193,15 @@ function state(PDO $db): array {
     $linkBySender = array_column($lineLinks['links'], 'customer_id', 'sender_code');
     $lineSources = array_map(fn($s) => lineCustomerApplyLink($s, $linkBySender), $lineSources);
     $phoneSources = array_map(fn($s) => lineCustomerApplyLink($s, $linkBySender), $phoneSources);
-    // 關鍵字過濾（lib/inbox-filter.php）：菜單、價目表、測試等非訂單訊息改放「已過濾」。
+    // 過濾（lib/inbox-filter.php）：沒有商品／數量／交期／改單訊號的訊息（rich menu、寒暄、詢價、綁定回覆、關鍵字）改放「已過濾」。
     $filterKeywords = inboxFilterKeywords($db);
     $filterKept = inboxFilterKept($db);
-    $orderIds = array_flip(array_column($orders, 'id'));
-    [$lineSources, $filteredLine] = inboxFilterSplit($lineSources, 'LINE', $filterKeywords, $filterKept, $orderIds);
-    [$phoneSources, $filteredPhone] = inboxFilterSplit($phoneSources, 'PHONE', $filterKeywords, $filterKept, $orderIds);
+    // 已經有訂單（任何狀態、即使沒有明細）的來源不過濾
+    $orderIds = array_flip(array_merge(array_column($orders, 'id'), $db->query("SELECT source_id FROM orders
+        WHERE source_id LIKE 'SRC-LINE-%' OR source_id LIKE 'SRC-PHONE-%'")->fetchAll(PDO::FETCH_COLUMN)));
+    $filterContext = ['customers' => $customers, 'products' => $products];
+    [$lineSources, $filteredLine] = inboxFilterSplit($lineSources, 'LINE', $filterKeywords, $filterKept, $orderIds, $filterContext);
+    [$phoneSources, $filteredPhone] = inboxFilterSplit($phoneSources, 'PHONE', $filterKeywords, $filterKept, $orderIds, $filterContext);
     // LINE 傳來的圖片／PDF：處理中與失敗的列出來（保存好的直接出現在「已保存的傳真」清單）。
     $lineFileJobs = [];
     if ($db->query("SELECT 1 FROM information_schema.tables
@@ -212,6 +221,7 @@ function state(PDO $db): array {
         require_once $faxModule;
         if (faxOrderSchemaReady($db)) {
             foreach (faxOrderQueues($db) as $faxOrder) {
+                $faxOrder['order_no'] = $numbers[$faxOrder['order_id']]['order_no'] ?? null;
                 if ($faxOrder['status'] === 'reserved') {
                     $reservedFaxOrders[] = $faxOrder;
                 } else {
@@ -411,6 +421,17 @@ try {
             header('Content-Type: ' . $photo['photo_mime']);
             header('X-Content-Type-Options: nosniff');
             echo $photo['photo'];
+            exit;
+        }
+        if (isset($_GET['order_lookup'])) {
+            // 用訂單編號查單：新號、舊號（已推播的舊編號、舊內部單號 ORD-…）、來源編號都可以。
+            $found = orderNumberLookup($db, is_string($_GET['order_lookup']) ? $_GET['order_lookup'] : '');
+            if (!$found) {
+                http_response_code(404);
+                echo json_encode(['error' => '找不到這個訂單編號。'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            echo json_encode(['order' => $found], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             exit;
         }
         echo json_encode(state($db), JSON_THROW_ON_ERROR);

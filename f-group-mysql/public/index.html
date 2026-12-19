@@ -9,11 +9,11 @@
 .scanner{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 16px;background:#f7faf6}.scanner summary{cursor:pointer;color:var(--green);font-weight:650}.scanner video{display:block;width:100%;max-height:260px;background:#122d24;border-radius:8px;margin-top:12px}.scanner input[type=file]{padding:5px}.scanner .fields{margin-top:10px;grid-template-columns:1fr 1fr}.scanner .actions{margin:10px 0}.scanner .caption{margin:7px 0 0}@media(max-width:460px){.scanner .fields{grid-template-columns:1fr}}
 </style>
 <script>try{if(localStorage.getItem("oofarm.sidebar")==="collapsed")document.documentElement.classList.add("sb-collapsed")}catch(e){}</script>
-<link rel="stylesheet" href="farm.css?v=ai02">
+<link rel="stylesheet" href="farm.css?v=renum-filter-1">
 <link rel="stylesheet" href="sidebar.css?v=sidebar-1">
 <script src="sidebar.js?v=sidebar-1" defer></script>
-<script src="seed.js" defer></script><script src="app.js?v=sidebar-1" defer></script><script src="accounting.js?v=acc-6b-empty-item" defer></script><script src="accounting-dashboard.js?v=acc-7" defer></script><script src="daily-brief.js?v=sidebar-1" defer></script><script src="line-links.js?v=inbox-filter-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=acc-6b-inbox-filter-1" defer></script><script src="receiving.js?v=acc-6b-operator-select-1" defer></script>
-<script src="fax-review.js?v=fax-ui-1" defer></script>
+<script src="seed.js" defer></script><script src="app.js?v=renum-filter-1" defer></script><script src="accounting.js?v=acc-6b-empty-item" defer></script><script src="accounting-dashboard.js?v=acc-7" defer></script><script src="daily-brief.js?v=sidebar-1" defer></script><script src="line-links.js?v=inbox-filter-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=renum-filter-1" defer></script><script src="receiving.js?v=acc-6b-operator-select-1" defer></script>
+<script src="fax-review.js?v=renum-filter-1" defer></script>
 <script src="fax.js?v=fax-names-2" defer></script>
 </head>
 <body>
@@ -210,8 +210,8 @@
 <div id="feedback" class="feedback" role="status"></div></section>
 </div>
 </section>
-<section class="page" data-page="filtered" data-desc="含過濾關鍵字、又看不出商品和數量的 LINE／電話訊息不會進接單待辦；真的是訂單請按「放回待辦」。關鍵字在「設定 › 過濾關鍵字」修改。" hidden>
-<div class="card"><details id="filterBox" open class="page-box done-box trash-box"><summary id="filterSummary">🚫 已過濾</summary><p class="caption">含過濾關鍵字、又看不出商品和數量的 LINE／電話訊息不放進待辦。真的是訂單的話按「放回待辦」。</p><ul id="filterQueue" class="trash-list"></ul><p class="list-empty caption">目前沒有被過濾的訊息。</p></details></div>
+<section class="page" data-page="filtered" data-desc="看不出商品、數量、交期或改單的 LINE／電話訊息（rich menu「查詢訂單」「服務店面」、寒暄、詢價、只回店名、含過濾關鍵字）不會進接單待辦；有商品名或數量的一律留在待辦。真的是訂單請按「放回待辦」。關鍵字在「設定 › 過濾關鍵字」修改。" hidden>
+<div class="card"><details id="filterBox" open class="page-box done-box trash-box"><summary id="filterSummary">🚫 已過濾</summary><p class="caption">看不出商品、數量、交期或改單的訊息不放進待辦（有商品名或數量的一律留下）。真的是訂單的話按「放回待辦」。</p><ul id="filterQueue" class="trash-list"></ul><p class="list-empty caption">目前沒有被過濾的訊息。</p></details></div>
 </section>
 <section class="page" data-page="trash" data-desc="從接單待辦刪除的訊息，不小心刪掉可以在這裡復原。" hidden>
 <div class="card"><details id="trashBox" open class="page-box done-box trash-box" hidden><summary id="trashSummary">🗑 垃圾桶</summary><p class="caption">不小心刪掉的訂單可以在這裡復原。</p><ul id="trashQueue" class="trash-list"></ul></details><p class="list-empty caption">垃圾桶是空的。</p></div>
@@ -222,7 +222,7 @@
 <section class="page" data-page="broadcast" data-desc="群發訊息邀請 LINE 好友回覆店名完成綁定。會發給官方帳號的所有好友，送出前請再確認內容。" hidden>
 <div class="card" id="broadcastCard"><div id="lineBroadcast" class="line-broadcast"><div class="line-broadcast-head"><span id="lineBroadcastLast" class="caption" role="status"></span><button type="button" id="lineBroadcastOpen" class="btn quiet trash-restore">📣 群發邀請綁定</button></div><div id="lineBroadcastForm" class="line-broadcast-form" hidden><label for="lineBroadcastText">將送出的訊息（會發給 LINE 官方帳號的<strong>所有好友</strong>）</label><textarea id="lineBroadcastText" rows="4" maxlength="5000"></textarea><p id="lineBroadcastNote" class="caption"></p><div class="line-link-actions"><button type="button" id="lineBroadcastSend" class="btn trash-restore">送出群發</button><button type="button" id="lineBroadcastCancel" class="btn quiet trash-restore">取消</button></div></div></div></div><p class="list-empty caption" id="broadcastEmpty">LINE 群發尚未啟用（伺服器尚未設定 LINE Channel access token，或尚未讀到 LINE 狀態）。</p>
 </section>
-<section class="page" data-page="filter-keywords" data-desc="LINE／電話訊息含這些關鍵字、又擷取不到商品和數量時，會放進「已過濾訊息」而不進接單待辦。" hidden>
+<section class="page" data-page="filter-keywords" data-desc="LINE／電話訊息含這些關鍵字、又看不出商品、數量、交期或改單時，會放進「已過濾訊息」而不進接單待辦。沒有任何訂單訊號的寒暄、詢價、只回店名也會自動過濾。" hidden>
 <div class="card"><div class="filter-keywords"><label for="filterKeywords">過濾關鍵字（用逗號或空白分隔）</label><div class="line-link-actions"><input id="filterKeywords" type="text" maxlength="1100"><button type="button" id="filterKeywordsSave" class="btn quiet trash-restore">儲存</button></div></div></div>
 </section>
 <section class="page" data-page="reserved-orders" data-desc="已確認並預留、等待揀貨出貨的訂單。點訂單可回到覆核畫面修改或更新預留。" hidden>
@@ -231,6 +231,7 @@
     <h2 id="reservedHeading">已預留訂單（等待出貨）</h2>
     <span id="reservedCount" class="pill" role="status" hidden></span>
   </div>
+  <form id="orderLookup" class="order-lookup" role="search"><label for="orderLookupInput">查訂單編號（新舊編號都可以）</label><div class="line-link-actions"><input id="orderLookupInput" type="search" maxlength="64" placeholder="例 C03-261217-01、20261217-001、ORD-0001" autocomplete="off"><button type="submit" class="btn quiet trash-restore">查詢</button></div><p id="orderLookupResult" class="caption" role="status"></p></form>
   <p id="reservedEmpty" class="caption">還沒有已預留的訂單。</p>
   <ul id="reservedQueue" class="reserved-queue"></ul>
 </section>

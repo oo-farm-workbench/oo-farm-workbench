@@ -431,6 +431,7 @@ function faxOrderButton(order) {
   const title = document.createElement("strong");
   const customer = customers.find(item => item.customer_id === order.customer_id);
   title.textContent = (customer?.display_name ?? order.customer_id) + " · " + order.original_name;
+  if (order.order_no) channel.append(" · " + order.order_no);
   button.append(channel, title);
   button.addEventListener("click", () => {
     selectedFaxOrderId = order.order_id;
@@ -445,7 +446,7 @@ function renderFaxPendingOrder(order) {
   const customer = customers.find(item => item.customer_id === order.customer_id);
   get("status").className = "pill badge badge-" + order.status;
   get("status").textContent = STATUS_LABELS[order.status];
-  get("metadata").textContent = (customer?.display_name ?? order.customer_id) + " · " + order.order_id;
+  get("metadata").textContent = (customer?.display_name ?? order.customer_id) + " · 訂單編號 " + (order.order_no ?? order.order_id);
   get("original").textContent = order.notes ? "建單備註：" + order.notes : "";
   get("voiceReviewNote").hidden = true;
   const details = get("faxPendingOrderDetails");
@@ -675,7 +676,8 @@ function renderFiltered() {
     const meta = document.createElement("small");
     const who = item.sender_code && lineFriendNames[item.sender_code] ? "「" + lineFriendNames[item.sender_code] + "」" : "";
     meta.textContent = (item.channel === "PHONE" ? (item.via === "LINE" ? "LINE 語音" : "電話") : "LINE") + who
-      + " · " + String(item.received_at).slice(5, 16) + " · 關鍵字「" + item.keyword + "」";
+      + " · " + String(item.received_at).slice(5, 16)
+      + (item.rule && item.rule !== "keyword" ? " · " + item.keyword : " · 關鍵字「" + item.keyword + "」");
     const text = document.createElement("strong");
     const raw = item.raw_text ?? "";
     text.textContent = raw.length > 60 ? raw.slice(0, 60) + "…" : raw;
@@ -690,6 +692,31 @@ function renderFiltered() {
     return row;
   }));
 }
+
+// 查訂單編號：新號、改號前的舊號（已推播的 YYYYMMDD-NNN、舊內部單號 ORD-…）都找得到（api.php?order_lookup=）。
+get("orderLookup")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const term = get("orderLookupInput").value.trim();
+  const result = get("orderLookupResult");
+  if (!term) { result.textContent = "請輸入訂單編號。"; return; }
+  result.textContent = "查詢中…";
+  try {
+    const response = await fetch("api.php?order_lookup=" + encodeURIComponent(term), {cache: "no-store"});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "找不到這個訂單編號。");
+    const order = data.order;
+    const name = String(order.customer_name ?? order.customer_id).replace(/（虛構）$/, "");
+    const old = (order.old_numbers ?? []).filter(number => number !== order.order_no);
+    result.textContent = (order.order_no ?? order.order_id) + " · " + name + " · " + (STATUS_LABELS[order.status] ?? order.status)
+      + " · " + ({LINE: "LINE", PHONE: "電話", FAX: "傳真"}[order.channel] ?? order.channel)
+      + " · 接單 " + order.received_date + " · 交貨 " + order.delivery_date
+      + (String(order.matched_by).startsWith("old_no") ? "（以舊編號 " + term + " 找到）" : "")
+      + (old.length ? " · 舊編號 " + old.join("、") : "")
+      + (order.notified_old?.length ? " · 客戶 LINE 收到的是舊編號 " + order.notified_old.join("、") : "");
+  } catch (error) {
+    result.textContent = error.message;
+  }
+});
 
 get("filterKeywordsSave").addEventListener("click", () => {
   filterKeywordsShown = null;
@@ -766,6 +793,12 @@ function renderQueues() {
     card.className = "reserved-order";
     const title = document.createElement("h3");
     title.textContent = customer?.display_name ?? id;
+    if (order.order_no) {
+      const number = document.createElement("span");
+      number.className = "order-no";
+      number.textContent = order.order_no;
+      title.append(" ", number);
+    }
     const details = document.createElement("p");
     details.className = "caption";
     details.textContent = order.lines.map(item => display(item.sku) + " × " + Number(item.quantity) + " "
@@ -817,10 +850,17 @@ function render() {
     get("metadata").after(notice);
   }
   notice.replaceChildren();
+  if (order?.order_no && !order?.notification) {
+    const label = document.createElement("p");
+    label.textContent = "訂單編號：" + order.order_no;
+    notice.append(label);
+  }
   if (order?.notification) {
     const n = order.notification;
     const label = document.createElement("p");
-    label.textContent = "訂單編號：" + n.public_number + " · " + (n.status === "sent" ? "LINE 確認通知已送出" : n.error_text || "LINE 確認通知待送出");
+    label.textContent = "訂單編號：" + (order.order_no ?? n.public_number) + " · " + (n.status === "sent" ? "LINE 確認通知已送出" : n.error_text || "LINE 確認通知待送出");
+    // 改號前已推播給客戶的舊編號：客戶手上是舊號（不會自動再推播新號）
+    if (order.notified_old?.length) label.textContent += "（客戶 LINE 收到的是舊編號 " + order.notified_old.join("、") + "）";
     notice.append(label);
     if (n.status !== "sent" && order.status === "reserved") {
       const retry = document.createElement("button"); retry.type = "button"; retry.textContent = "重試 LINE 通知";

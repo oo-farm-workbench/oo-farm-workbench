@@ -237,7 +237,7 @@ function briefCollect(PDO $db): array
         $s['customer_id']??=$fields['customer_id'];
         $s=lineCustomerApplyLink($s,$links);
         $s['lines']=empty($s['sku_id'])?$fields['lines']:[$s];
-        if(!inboxFilterSplit([$s],$s['channel'],$keywords,$kept,[])[0])continue;
+        if(!inboxFilterSplit([$s],$s['channel'],$keywords,$kept,[],['customers'=>$customers,'products'=>$products])[0])continue;
         $due=$s['delivery_date']??$fields['delivery_date'];
         $notes=[];$items=[];
         if(!$s['customer_id']||isset($s['customer_link_conflict']))$notes[]='客戶待核對';
