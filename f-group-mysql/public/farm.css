@@ -722,3 +722,19 @@
 @media (max-width:1150px) {#briefHighlights {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:620px) {#briefHighlights {grid-template-columns:1fr}}
 @media print {#dailyBrief{display:none}}
+
+/* 來源標籤、來源篩選、各來源頁、垃圾桶分頁 */
+.source-tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px; background: #ece7d6; color: #5b5b4c; vertical-align: 1px; }
+.tag-phone { background: #f3e3d3; color: #7a4517; }
+.tag-line { background: #dcf1dc; color: #1f6a2a; }
+.tag-voice { background: #dfe9f7; color: #24508a; }
+.tag-fax { background: #ece3f4; color: #5c3a7a; }
+.source-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.filter-chip { min-height: 32px; padding: 4px 12px; border: 1px solid #d8cdb4; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; background: #fffdf6; }
+.filter-chip[aria-pressed=true] { outline: 2px solid #7f976b; outline-offset: 1px; font-weight: 700; }
+.channel-page .queue { margin-top: 10px; }
+.channel-sim { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: #fff4d6; color: #6b5310; }
+.channel-note { margin: 0 0 10px; }
+.bin-tabs { display: flex; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
+.bin-tabs a { padding: 6px 14px; border-radius: 999px; border: 1px solid #d8cdb4; text-decoration: none; color: inherit; background: #fffdf6; }
+.bin-tabs a[aria-current=page] { background: #e9eed9; border-color: #7f976b; font-weight: 700; }

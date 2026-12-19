@@ -13,6 +13,21 @@ const drafts = {
 const docId = source => source === phone ? line.source_id : source.source_id;
 const orders = new Map();
 let liveSources = [];
+// 來源分類：電話（模擬電話錄音逐字稿）、LINE 文字、LINE 語音、傳真；各來源頁與「訂單覆核」篩選共用。
+const SOURCE_KINDS = {phone: "電話", line: "LINE", voice: "LINE 語音", fax: "傳真"};
+let queueSourceFilter = "all";
+let lineAudioJobList = [];
+function sourceKind(source) {
+  if (!source.live) return ({LINE: "line", PHONE: "phone", FAX: "fax"})[source.channel] ?? "line";
+  if (source.channel === "PHONE") return source.via === "LINE" ? "voice" : "phone";
+  return "line";
+}
+function sourceTag(kind) {
+  const tag = document.createElement("span");
+  tag.className = "source-tag tag-" + kind;
+  tag.textContent = SOURCE_KINDS[kind];
+  return tag;
+}
 // LINE 好友名稱（sender_code => 顯示名稱）
 let lineFriendNames = {};
 // 已綁定／已選客戶就顯示客戶名稱，沒有才顯示 LINE 好友名稱。
@@ -140,6 +155,7 @@ function loadState(state) {
     ? "LINE 已連線，待辦會自動更新。"
     : "LINE 尚未連線。工作台會自動更新待辦。";
   const audioJobs = state.line_audio_jobs ?? [];
+  lineAudioJobList = audioJobs;
   const audioWaiting = audioJobs.filter(job => job.status !== "failed").length;
   const audioFailed = audioJobs.filter(job => job.status === "failed");
   if (audioWaiting) get("lineStatus").textContent += " LINE 語音轉文字中：" + audioWaiting + " 則。";
@@ -391,13 +407,13 @@ function sourceButton(source, reserved = false) {
   button.setAttribute("aria-pressed", String(!selectedFaxOrderId && source === selected));
   const channel = document.createElement("small");
   channel.textContent = source.live ? (source.via === "LINE" ? "LINE 語音" + lineFriend(source) + " · " + source.received_at.slice(0, 16)
-    : source.channel === "PHONE" ? "電話錄音 · " + source.call_date : "LINE" + lineFriend(source) + " · " + source.received_at.slice(0, 16))
-    : ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真"})[source.channel];
+    : source.channel === "PHONE" ? "模擬電話錄音逐字稿 · " + source.call_date : "LINE" + lineFriend(source) + " · " + source.received_at.slice(0, 16))
+    : ({LINE:"LINE 示範",PHONE:"模擬電話錄音逐字稿 · 改單",FAX:"傳真示範"})[source.channel];
   const original = document.createElement("strong");
   const raw = source.unsent_at ? "客戶已收回這則 LINE 訊息。" : source.raw_text;
   original.textContent = raw.length > 100 ? raw.slice(0, 100) + "…" : raw;
   const status = statusOf(source);
-  channel.prepend(statusBadge(status), " ");
+  channel.prepend(statusBadge(status), " ", sourceTag(sourceKind(source)), " ");
   if (source === phone && status === "pending" && orders.get(docId(phone))?.status === "reserved") {
     channel.append(" · 尚未套用");
   }
@@ -426,7 +442,7 @@ function faxOrderButton(order) {
   button.className = "source";
   button.setAttribute("aria-pressed", String(order.order_id === selectedFaxOrderId));
   const channel = document.createElement("small");
-  channel.append(statusBadge(order.status), " 傳真 · " + order.lines.length + " 個品項");
+  channel.append(statusBadge(order.status), " ", sourceTag("fax"), " 傳真 · " + order.lines.length + " 個品項");
   if (order.creator_label?.includes("模擬展示")) channel.append(" · 模擬展示");
   const title = document.createElement("strong");
   const customer = customers.find(item => item.customer_id === order.customer_id);
@@ -660,7 +676,7 @@ async function saveFilter(payload, message) {
 }
 
 function renderFiltered() {
-  get("filterSummary").textContent = "🚫 已過濾 " + filtered.length + " 筆";
+  get("filterSummary").textContent = "🚫 過濾區 " + filtered.length + " 筆";
   const input = get("filterKeywords");
   const keywordText = filterKeywords.join("、");
   // 使用者正在改的關鍵字不要被自動更新蓋掉
@@ -756,10 +772,40 @@ function pendingSourceItem(source) {
   return withDelete(button, label, () => dismissSource(source));
 }
 
+// ① 接單：各來源一頁，只列該來源收到的訊息；點一筆切到「② 訂單覆核」。
+function renderChannels(kindCount) {
+  const all = [...liveSources, ...demoSources()];
+  for (const [kind, key] of [["phone", "ch-phone"], ["line", "ch-line"], ["voice", "ch-voice"]]) {
+    const sources = all.filter(source => sourceKind(source) === kind);
+    get(key + "-list").replaceChildren(...sources.map(source => {
+      const button = sourceButton(source, true);
+      delete button.dataset.briefSource;
+      return button;
+    }));
+    get(key + "-empty").hidden = sources.length > 0;
+    get(key + "-count").textContent = kindCount(kind) + " 筆待覆核";
+  }
+  get("ch-voice-jobs").replaceChildren(...lineAudioJobList.map(job => {
+    const row = document.createElement("li");
+    row.className = "trash-item";
+    const info = document.createElement("div");
+    const meta = document.createElement("small");
+    meta.textContent = "LINE 語音" + (job.sender_code && lineFriendNames[job.sender_code] ? "「" + lineFriendNames[job.sender_code] + "」" : "")
+      + " · " + String(job.received_at).slice(5, 16);
+    const text = document.createElement("strong");
+    text.textContent = job.status === "failed" ? "無法轉寫：" + (job.last_error ?? "原因不明") + "，請直接聯絡客戶。" : "轉文字中…";
+    info.append(meta, text);
+    row.append(info);
+    return row;
+  }));
+  get("chFaxCount").textContent = kindCount("fax") + " 筆待覆核";
+}
+
 function renderQueues() {
   const pending = faxPendingOrders.map(order => withDelete(faxOrderButton(order), "傳真 " + order.original_name, () => {
     if (window.confirm("確定要刪除這張傳真訂單？（會整張取消）")) submitFaxCancel(order.order_id);
   }));
+  const pendingKinds = faxPendingOrders.map(() => "fax");
   const shipped = [];
   const reserved = new Map();
   for (const source of [...liveSources, ...demoSources()]) {
@@ -772,11 +818,27 @@ function renderQueues() {
       shipped.push(sourceButton(source));
     } else {
       pending.push(pendingSourceItem(source));
+      pendingKinds.push(sourceKind(source));
     }
   }
-  get("queue").replaceChildren(...pending);
-  get("queueEmpty").hidden = pending.length > 0;
+  // 依來源篩選（只影響顯示；筆數徽章仍是全部來源）
+  const kindCount = kind => pendingKinds.filter(item => item === kind).length;
+  get("queueFilter").replaceChildren(...["all", ...Object.keys(SOURCE_KINDS)].map(kind => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "filter-chip" + (kind === "all" ? "" : " tag-" + kind);
+    chip.setAttribute("aria-pressed", String(queueSourceFilter === kind));
+    chip.textContent = (kind === "all" ? "全部" : SOURCE_KINDS[kind]) + " " + (kind === "all" ? pending.length : kindCount(kind));
+    chip.addEventListener("click", () => { queueSourceFilter = kind; renderQueues(); });
+    return chip;
+  }));
+  const shown = pending.filter((item, index) => queueSourceFilter === "all" || pendingKinds[index] === queueSourceFilter);
+  get("queue").replaceChildren(...shown);
+  get("queueEmpty").hidden = shown.length > 0;
+  get("queueEmpty").textContent = queueSourceFilter === "all" ? "目前沒有待覆核的訂單。"
+    : "目前沒有" + SOURCE_KINDS[queueSourceFilter] + "的待覆核訂單。";
   get("queueCount").textContent = pending.length + " 筆";
+  renderChannels(kindCount);
   get("shippedBox").hidden = shipped.length === 0;
   get("shippedSummary").textContent = "已出貨 " + shipped.length + " 筆（點開查看）";
   get("shippedQueue").replaceChildren(...shipped);

@@ -222,6 +222,10 @@
     return match ? Number(match[0]) : 0;
   };
   const BADGES = {
+    "ch-phone": () => ({count: number("ch-phone-count")}),
+    "ch-line": () => ({count: number("ch-line-count")}),
+    "ch-voice": () => ({count: number("ch-voice-count")}),
+    "fax": () => ({count: number("chFaxCount")}),
     "orders": () => ({count: number("queueCount")}),
     "reserved-orders": () => ({count: byId("reservedCount").hidden ? 0 : number("reservedCount"), tone: "muted"}),
     "shipping": () => ({count: number("sumToShip")}),
@@ -257,7 +261,7 @@
     queued = true;
     requestAnimationFrame(() => { queued = false; renderBadges(); });
   };
-  for (const id of ["queueCount", "reservedCount", "sumToShip", "sumShort", "filterSummary", "trashBox", "lineLinkSummary"]) {
+  for (const id of ["ch-phone-count", "ch-line-count", "ch-voice-count", "chFaxCount", "queueCount", "reservedCount", "sumToShip", "sumShort", "filterSummary", "trashBox", "lineLinkSummary"]) {
     const element = byId(id);
     if (element) new MutationObserver(scheduleBadges).observe(element, {childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
   }
