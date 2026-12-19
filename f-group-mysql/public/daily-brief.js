@@ -55,13 +55,13 @@
       if(t.revision)query.set("review",t.revision);
       anchor.href="?"+query+"#fax";anchor.target="_blank";anchor.rel="noopener";info.append(anchor);
     }else if(t.area==="stock"){
-      info.append(link("前往庫存表",()=>byId("inventory").scrollIntoView()));
+      info.append(link("前往庫存表",()=>{window.farmNav?.show("inventory");byId("inventory").scrollIntoView();}));
     }else if(t.status==="reserved"&&!t.seed){
       const anchor=el("a","前往揀貨及出貨","brief-link");anchor.href="#shipping";info.append(anchor);
     }else if(t.area==="orders"&&!t.seed){
       info.append(link("查看接單來源",()=>{
         const button=[...document.querySelectorAll("[data-brief-source]")].find(b=>b.dataset.briefSource===t.source);
-        if(button){button.scrollIntoView({block:"center"});button.focus({preventScroll:true});}
+        if(button){window.farmNav?.show(button.closest(".page")?.dataset.page??"orders");button.scrollIntoView({block:"center"});button.focus({preventScroll:true});}
         else status.textContent="來源未列於目前佇列，請更新待辦或依來源 ID 查閱。";
       }));
     }

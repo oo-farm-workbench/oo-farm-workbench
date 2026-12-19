@@ -407,7 +407,8 @@ function sourceButton(source, reserved = false) {
     selected = source;
     reviewDirty = false;
     render();
-    if (reserved) get("reviewHeading").focus();
+    // 從「已預留訂單」頁點進來時，切回覆核頁（sidebar.js）
+    if (reserved) { window.farmNav?.show("orders"); get("reviewHeading").focus(); }
     if (source.live) {
       feedback(source.unsent_at ? "客戶已收回訊息。請聯繫客戶釐清是否要取消預留。"
         : "請依照客戶原文，核對客戶、商品規格、數量與交貨日。");
@@ -434,6 +435,7 @@ function faxOrderButton(order) {
   button.addEventListener("click", () => {
     selectedFaxOrderId = order.order_id;
     render();
+    window.farmNav?.show("orders");
     get("reviewHeading").focus();
   });
   return button;

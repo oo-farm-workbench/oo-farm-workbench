@@ -8,20 +8,42 @@
 *{box-sizing:border-box}body{margin:0}header{background:#122d24;color:white;padding:18px max(5%,calc((100vw - 1220px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{font-size:19px}header span{color:#b9d3c1;font-size:13px}main{max-width:1220px;margin:auto;padding:34px 24px 50px}.intro{display:flex;align-items:end;justify-content:space-between;gap:16px}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;margin:0}p{margin:5px 0 14px;color:#52665b}h2{font-size:18px;margin:0 0 15px}.grid{display:grid;grid-template-columns: minmax(235px,1fr) minmax(0,2.15fr);gap:18px;margin-top:20px}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}.queue{display:grid;gap:9px}.source{text-align:left;background:#f7faf6;color:#20392e;padding:12px;border:1px solid var(--line);border-radius:10px;width:100%}.source[aria-pressed=true]{border-color:#599375;background:#eaf5ed}.source small{display:block;color:#53695b}.source strong{display:block;margin-top:3px}.pill{display:inline-block;background:#e8f3e9;color:#23543c;border-radius:20px;padding:3px 10px;font-size:13px}.split{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.original{background:#f4f7f3;border-radius:9px;padding:12px;margin:10px 0 16px}.original img{display:block;max-width:100%;max-height:180px;margin-top:10px}.fields{display:grid;grid-template-columns:2fr 1fr 1.25fr;gap:10px}[hidden]{display:none!important}label{font-size:13px;color:#42594c;display:grid;gap:5px}input,select,button{font:inherit}select,input{width:100%;min-width:0;border:1px solid #cbd9cf;border-radius:8px;padding:8px;background:#fff;color:#17362a}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #609b79;outline-offset:2px}.btn{background:var(--green);color:white;border:1px solid transparent;border-radius:9px;padding:8px 13px;font-weight:650}.quiet{background:white;color:var(--green);border-color:#cddbd0}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.feedback{min-height:23px;margin:10px 0 0;color:#245c44;font-size:14px}.error{color:#a02e23}.stock{margin-top:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:10px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:#52665b}td:nth-child(n+2),th:nth-child(n+2){text-align:right}tbody tr:last-child td{border-bottom:0}.caption{font-size:13px;color:#53695b;margin:0 0 10px}@media(max-width:740px){.grid{grid-template-columns:1fr}.queue{grid-template-columns:1fr 1fr}}@media(max-width:460px){main{padding:23px 12px}.card{padding:14px}.fields,.queue{grid-template-columns:1fr}.intro{align-items:start}}
 .scanner{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 16px;background:#f7faf6}.scanner summary{cursor:pointer;color:var(--green);font-weight:650}.scanner video{display:block;width:100%;max-height:260px;background:#122d24;border-radius:8px;margin-top:12px}.scanner input[type=file]{padding:5px}.scanner .fields{margin-top:10px;grid-template-columns:1fr 1fr}.scanner .actions{margin:10px 0}.scanner .caption{margin:7px 0 0}@media(max-width:460px){.scanner .fields{grid-template-columns:1fr}}
 </style>
+<script>try{if(localStorage.getItem("oofarm.sidebar")==="collapsed")document.documentElement.classList.add("sb-collapsed")}catch(e){}</script>
 <link rel="stylesheet" href="farm.css?v=ai02">
-<script src="seed.js" defer></script><script src="app.js?v=ai02" defer></script><script src="accounting.js?v=acc-6b-empty-item" defer></script><script src="accounting-dashboard.js?v=acc-7" defer></script><script src="daily-brief.js?v=acc8d" defer></script><script src="line-links.js?v=inbox-filter-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=acc-6b-inbox-filter-1" defer></script><script src="receiving.js?v=acc-6b-operator-select-1" defer></script>
+<link rel="stylesheet" href="sidebar.css?v=sidebar-1">
+<script src="sidebar.js?v=sidebar-1" defer></script>
+<script src="seed.js" defer></script><script src="app.js?v=sidebar-1" defer></script><script src="accounting.js?v=acc-6b-empty-item" defer></script><script src="accounting-dashboard.js?v=acc-7" defer></script><script src="daily-brief.js?v=sidebar-1" defer></script><script src="line-links.js?v=inbox-filter-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=acc-6b-inbox-filter-1" defer></script><script src="receiving.js?v=acc-6b-operator-select-1" defer></script>
 <script src="fax-review.js?v=fax-ui-1" defer></script>
 <script src="fax.js?v=fax-names-2" defer></script>
 </head>
 <body>
-<header class="masthead">
-<div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h2.6l2.3 11h10.8l2.3-7.6H6.3"/><circle cx="9.5" cy="19.2" r="1.5"/><circle cx="17.2" cy="19.2" r="1.5"/></svg></span><strong>OOO農產公司</strong></div>
-<nav aria-label="工作台導覽" class="step-nav"><a href="#orders"><span class="step-no">1</span>訂單覆核預留</a><a href="#receiving"><span class="step-no">2</span>進貨入庫</a><a href="#shipping"><span class="step-no">3</span>揀貨出貨</a><a href="#inventory"><span class="step-no step-no-plain" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg></span>庫存總覽</a><a href="#accountingLedger">帳務管理</a></nav>
-</header>
-<main>
-<section class="farm-hero"><div class="hero-copy">
-<h1>蔬果接單工作台</h1>
+<aside id="sidebar" class="sidebar" aria-label="工作台選單">
+<div class="sidebar-brand brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h2.6l2.3 11h10.8l2.3-7.6H6.3"/><circle cx="9.5" cy="19.2" r="1.5"/><circle cx="17.2" cy="19.2" r="1.5"/></svg></span><strong class="side-label">OOO農產公司</strong></div>
+<nav class="side-nav" id="sideNav" aria-label="功能選單">
+<a href="#overview" data-route="overview" class="side-link"><span class="side-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg></span><span class="side-label">總覽</span><span class="side-badge" data-badge="overview" hidden></span></a>
+<div class="side-group" data-group="intake"><button type="button" class="side-link side-group-toggle" aria-expanded="false" aria-controls="sideGroup-intake"><span class="side-ico"><span class="step-no">1</span></span><span class="side-label">接單與覆核預留</span><span class="side-badge" data-group-badge hidden></span><span class="side-chev"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="side-sub" id="sideGroup-intake"><a href="#orders" data-route="orders" class="side-link"><span class="side-label">接單待辦／覆核預留</span><span class="side-badge" data-badge="orders" hidden></span></a><a href="#fax" data-route="fax" class="side-link"><span class="side-label">傳真接單</span><span class="side-badge" data-badge="fax" hidden></span></a><a href="#reserved-orders" data-route="reserved-orders" class="side-link"><span class="side-label">已預留訂單</span><span class="side-badge" data-badge="reserved-orders" hidden></span></a><a href="#filtered" data-route="filtered" class="side-link"><span class="side-label">已過濾訊息</span><span class="side-badge" data-badge="filtered" hidden></span></a><a href="#trash" data-route="trash" class="side-link"><span class="side-label">垃圾桶</span><span class="side-badge" data-badge="trash" hidden></span></a></div></div>
+<a href="#receiving" data-route="receiving" class="side-link"><span class="side-ico"><span class="step-no">2</span></span><span class="side-label">進貨入庫</span><span class="side-badge" data-badge="receiving" hidden></span></a>
+<a href="#shipping" data-route="shipping" class="side-link"><span class="side-ico"><span class="step-no">3</span></span><span class="side-label">揀貨出貨</span><span class="side-badge" data-badge="shipping" hidden></span></a>
+<a href="#inventory" data-route="inventory" class="side-link"><span class="side-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg></span><span class="side-label">庫存總覽</span><span class="side-badge" data-badge="inventory" hidden></span></a>
+<div class="side-group" data-group="line"><button type="button" class="side-link side-group-toggle" aria-expanded="false" aria-controls="sideGroup-line"><span class="side-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 11.5c0 4.1-3.8 7.5-8.5 7.5-1.2 0-2.3-.2-3.3-.6L4 20l1.2-3.6c-1.1-1.3-1.7-3-1.7-4.9C3.5 7.4 7.3 4 12 4s8.5 3.4 8.5 7.5z"/></svg></span><span class="side-label">LINE 客戶</span><span class="side-badge" data-group-badge hidden></span><span class="side-chev"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="side-sub" id="sideGroup-line"><a href="#line-links" data-route="line-links" class="side-link"><span class="side-label">LINE 帳號綁定</span><span class="side-badge" data-badge="line-links" hidden></span></a><a href="#broadcast" data-route="broadcast" class="side-link"><span class="side-label">群發邀請綁定</span><span class="side-badge" data-badge="broadcast" hidden></span></a></div></div>
+<div class="side-group" data-group="accounting" hidden><button type="button" class="side-link side-group-toggle" aria-expanded="false" aria-controls="sideGroup-accounting"><span class="side-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12 8h5M12 12h5M12 16h3"/></svg></span><span class="side-label">帳務管理</span><span class="side-badge" data-group-badge hidden></span><span class="side-chev"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="side-sub" id="sideGroup-accounting"><a href="#accounting" data-route="accounting" class="side-link"><span class="side-label">帳務總覽</span><span class="side-badge" data-badge="accounting" hidden></span></a><a href="#acc-receivable" data-route="acc-receivable" class="side-link"><span class="side-label">應收帳款</span><span class="side-badge" data-badge="acc-receivable" hidden></span></a><a href="#acc-payable" data-route="acc-payable" class="side-link"><span class="side-label">應付帳款</span><span class="side-badge" data-badge="acc-payable" hidden></span></a><a href="#acc-prices" data-route="acc-prices" class="side-link"><span class="side-label">商品價目</span><span class="side-badge" data-badge="acc-prices" hidden></span></a><a href="#acc-monthly" data-route="acc-monthly" class="side-link"><span class="side-label">月結對帳</span><span class="side-badge" data-badge="acc-monthly" hidden></span></a></div></div>
+<div class="side-group" data-group="settings"><button type="button" class="side-link side-group-toggle" aria-expanded="false" aria-controls="sideGroup-settings"><span class="side-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span><span class="side-label">設定</span><span class="side-badge" data-group-badge hidden></span><span class="side-chev"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="side-sub" id="sideGroup-settings"><a href="#filter-keywords" data-route="filter-keywords" class="side-link"><span class="side-label">過濾關鍵字</span><span class="side-badge" data-badge="filter-keywords" hidden></span></a></div></div>
+</nav>
+<div class="sidebar-foot"><button type="button" class="side-link sb-collapse" id="sidebarCollapse" aria-controls="sidebar" aria-expanded="true"><span class="side-ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg></span><span class="side-label">收合選單</span></button></div>
+</aside>
+<div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+<div class="app-main">
+<div class="topbar">
+<button type="button" class="sb-toggle" id="sidebarToggle" aria-controls="sidebar" aria-expanded="true" aria-label="收合選單"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 6h17M3.5 12h17M3.5 18h17"/></svg></button>
+<nav class="breadcrumb" aria-label="目前位置"><ol id="breadcrumb"><li>工作台</li></ol></nav>
 <div class="reload"><button id="reset" class="btn quiet" type="button">重新讀取</button><span id="reloadStatus" class="feedback" role="status"></span></div>
+</div>
+<main class="workspace">
+<div class="page-head"><h1 id="pageTitle" tabindex="-1">總覽</h1><p id="pageDesc" class="caption"></p></div>
+<section class="page" data-page="overview" data-desc="今日待辦數量與 AI 每日工作摘要。點數字卡片可直接前往該作業。">
+<section class="farm-hero"><div class="hero-copy">
+<h2>蔬果接單工作台</h2>
+<p>接單 → 覆核預留 → 進貨入庫 → 揀貨出貨，依左側選單的步驟順序處理。</p>
 </div><div class="hero-visual" aria-hidden="true"></div></section>
 <div id="briefScope"><strong id="briefRange" aria-live="polite">目前作業 · 不含歷史種子單</strong>
 <label><input id="briefHistory" type="checkbox" autocomplete="off">包含歷史模擬資料</label></div>
@@ -59,8 +81,9 @@
     </details>
   </div>
 </section>
-<div class="step-head" id="orders"><span class="step-no">1</span><div><h2>訂單覆核預留</h2><p>從接單待辦選一筆訊息，核對商品、數量和交期後按「確認並預留」。</p></div></div>
-<details class="card fax-panel" id="fax">
+</section>
+<section class="page" data-page="fax" data-desc="選擇或上傳傳真，AI 辨識後核對客戶與明細，建立待覆核訂單。建立後到「接單待辦／覆核預留」確認並預留。" hidden>
+<details class="card fax-panel page-box-fax" id="fax" open>
 <summary><span id="faxTitle">處理傳真文件</span><span id="faxBadge" class="badge" role="status" hidden></span></summary>
 <div class="fax-toolbar">
 <label class="fax-library">傳真<select id="faxLibrary"><option value="">選擇已保存的傳真</option></select></label>
@@ -161,8 +184,11 @@
 </section>
 </div>
 </details>
+</section>
+<section class="page" data-page="orders" hidden>
+<div class="step-head"><span class="step-no">1</span><div><h2>訂單覆核預留</h2><p>從接單待辦選一筆訊息，核對商品、數量和交期後按「確認並預留」。</p></div></div>
 <div class="grid">
-<aside class="card"><div class="split"><h2>蔬果接單待辦</h2><span id="queueCount" class="pill"></span></div><p id="lineStatus" class="caption" role="status"></p><div id="queue" class="queue"></div><p id="queueEmpty" class="caption" hidden>目前沒有待覆核的訂單。</p><details id="shippedBox" class="done-box" hidden><summary id="shippedSummary">已出貨</summary><div id="shippedQueue" class="queue"></div></details><details id="trashBox" class="done-box trash-box" hidden><summary id="trashSummary">🗑 垃圾桶</summary><p class="caption">不小心刪掉的訂單可以在這裡復原。</p><ul id="trashQueue" class="trash-list"></ul></details><details id="filterBox" class="done-box trash-box"><summary id="filterSummary">🚫 已過濾</summary><p class="caption">含下面關鍵字、又看不出商品和數量的 LINE／電話訊息不放進待辦。真的是訂單的話按「放回待辦」。</p><div class="filter-keywords"><label for="filterKeywords">過濾關鍵字（用逗號或空白分隔）</label><div class="line-link-actions"><input id="filterKeywords" type="text" maxlength="1100"><button type="button" id="filterKeywordsSave" class="btn quiet trash-restore">儲存</button></div></div><ul id="filterQueue" class="trash-list"></ul></details><details id="lineLinkBox" class="done-box trash-box line-link-box" hidden><summary id="lineLinkSummary">🔗 LINE 帳號綁定</summary><p class="caption">客戶加好友回覆店名，或在工作台預留 LINE 訂單時，會記住這個 LINE 帳號對應的客戶，之後的訂單自動帶入。</p><div id="lineBroadcast" class="line-broadcast"><div class="line-broadcast-head"><span id="lineBroadcastLast" class="caption" role="status"></span><button type="button" id="lineBroadcastOpen" class="btn quiet trash-restore">📣 群發邀請綁定</button></div><div id="lineBroadcastForm" class="line-broadcast-form" hidden><label for="lineBroadcastText">將送出的訊息（會發給 LINE 官方帳號的<strong>所有好友</strong>）</label><textarea id="lineBroadcastText" rows="4" maxlength="5000"></textarea><p id="lineBroadcastNote" class="caption"></p><div class="line-link-actions"><button type="button" id="lineBroadcastSend" class="btn trash-restore">送出群發</button><button type="button" id="lineBroadcastCancel" class="btn quiet trash-restore">取消</button></div></div></div><ul id="lineLinkList" class="trash-list"></ul></details></aside>
+<aside class="card"><div class="split"><h2>蔬果接單待辦</h2><span id="queueCount" class="pill"></span></div><p id="lineStatus" class="caption" role="status"></p><div id="queue" class="queue"></div><p id="queueEmpty" class="caption" hidden>目前沒有待覆核的訂單。</p><details id="shippedBox" class="done-box" hidden><summary id="shippedSummary">已出貨</summary><div id="shippedQueue" class="queue"></div></details><p class="queue-links"><a href="#filtered">🚫 已過濾訊息</a><a href="#trash">🗑 垃圾桶</a><a href="#line-links">🔗 LINE 綁定</a></p></aside>
 <section class="card"><div class="split"><h2 id="reviewHeading" tabindex="-1">訂單覆核</h2><span id="status" class="pill"></span></div>
 <div class="caption" id="metadata"></div><div id="original" class="original"></div>
 <audio id="voiceAudio" controls preload="none" hidden></audio>
@@ -183,6 +209,23 @@
 <p id="confirmHint" class="disabled-hint" hidden></p></form>
 <div id="feedback" class="feedback" role="status"></div></section>
 </div>
+</section>
+<section class="page" data-page="filtered" data-desc="含過濾關鍵字、又看不出商品和數量的 LINE／電話訊息不會進接單待辦；真的是訂單請按「放回待辦」。關鍵字在「設定 › 過濾關鍵字」修改。" hidden>
+<div class="card"><details id="filterBox" open class="page-box done-box trash-box"><summary id="filterSummary">🚫 已過濾</summary><p class="caption">含過濾關鍵字、又看不出商品和數量的 LINE／電話訊息不放進待辦。真的是訂單的話按「放回待辦」。</p><ul id="filterQueue" class="trash-list"></ul><p class="list-empty caption">目前沒有被過濾的訊息。</p></details></div>
+</section>
+<section class="page" data-page="trash" data-desc="從接單待辦刪除的訊息，不小心刪掉可以在這裡復原。" hidden>
+<div class="card"><details id="trashBox" open class="page-box done-box trash-box" hidden><summary id="trashSummary">🗑 垃圾桶</summary><p class="caption">不小心刪掉的訂單可以在這裡復原。</p><ul id="trashQueue" class="trash-list"></ul></details><p class="list-empty caption">垃圾桶是空的。</p></div>
+</section>
+<section class="page" data-page="line-links" data-desc="客戶加好友回覆店名，或在工作台預留 LINE 訂單時，會記住 LINE 帳號對應的客戶。" hidden>
+<div class="card"><details id="lineLinkBox" open class="page-box done-box trash-box line-link-box" hidden><summary id="lineLinkSummary">🔗 LINE 帳號綁定</summary><p class="caption">客戶加好友回覆店名，或在工作台預留 LINE 訂單時，會記住這個 LINE 帳號對應的客戶，之後的訂單自動帶入。</p><ul id="lineLinkList" class="trash-list"></ul></details><p class="list-empty caption">目前沒有 LINE 綁定資料（或伺服器尚未設定 LINE Channel access token）。</p></div>
+</section>
+<section class="page" data-page="broadcast" data-desc="群發訊息邀請 LINE 好友回覆店名完成綁定。會發給官方帳號的所有好友，送出前請再確認內容。" hidden>
+<div class="card" id="broadcastCard"><div id="lineBroadcast" class="line-broadcast"><div class="line-broadcast-head"><span id="lineBroadcastLast" class="caption" role="status"></span><button type="button" id="lineBroadcastOpen" class="btn quiet trash-restore">📣 群發邀請綁定</button></div><div id="lineBroadcastForm" class="line-broadcast-form" hidden><label for="lineBroadcastText">將送出的訊息（會發給 LINE 官方帳號的<strong>所有好友</strong>）</label><textarea id="lineBroadcastText" rows="4" maxlength="5000"></textarea><p id="lineBroadcastNote" class="caption"></p><div class="line-link-actions"><button type="button" id="lineBroadcastSend" class="btn trash-restore">送出群發</button><button type="button" id="lineBroadcastCancel" class="btn quiet trash-restore">取消</button></div></div></div></div><p class="list-empty caption" id="broadcastEmpty">LINE 群發尚未啟用（伺服器尚未設定 LINE Channel access token，或尚未讀到 LINE 狀態）。</p>
+</section>
+<section class="page" data-page="filter-keywords" data-desc="LINE／電話訊息含這些關鍵字、又擷取不到商品和數量時，會放進「已過濾訊息」而不進接單待辦。" hidden>
+<div class="card"><div class="filter-keywords"><label for="filterKeywords">過濾關鍵字（用逗號或空白分隔）</label><div class="line-link-actions"><input id="filterKeywords" type="text" maxlength="1100"><button type="button" id="filterKeywordsSave" class="btn quiet trash-restore">儲存</button></div></div></div>
+</section>
+<section class="page" data-page="reserved-orders" data-desc="已確認並預留、等待揀貨出貨的訂單。點訂單可回到覆核畫面修改或更新預留。" hidden>
 <section class="card reserved-orders" id="reserved-orders" aria-labelledby="reservedHeading">
   <div class="split">
     <h2 id="reservedHeading">已預留訂單（等待出貨）</h2>
@@ -191,6 +234,9 @@
   <p id="reservedEmpty" class="caption">還沒有已預留的訂單。</p>
   <ul id="reservedQueue" class="reserved-queue"></ul>
 </section>
+</section>
+<section class="page" data-page="accounting" hidden>
+<p class="list-empty caption" id="accountingEmpty">帳務模組未啟用（伺服器未開 OO_FARM_ACCOUNTING_ENABLED）。</p>
 <section class="card stock acc-workspace" id="accountingLedger" hidden>
 <div class="acc-header"><div><h2><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12 8h5M12 12h5M12 16h3"/></svg>帳務管理</h2><p class="caption">模擬資料 · 新台幣（TWD） · 操作與核准名稱為自填，未經身分驗證</p></div></div>
 <div role="tablist" aria-label="帳務分頁" class="acc-tabs">
@@ -248,7 +294,8 @@
 <button type="button" class="btn quiet" id="accCloseDetail">關閉</button>
 </dialog>
 </section>
-
+</section>
+<section class="page" data-page="receiving" hidden>
 <section class="card stock" id="receiving">
 <div class="step-head"><span class="step-no">2</span><div><h2>進貨入庫</h2><p>選商品、掃描標籤，再填批次和實收數量。確認入庫後，現有庫存會增加。</p></div></div>
 <form id="receiptForm">
@@ -291,6 +338,8 @@
 </form>
 <h3>最近進貨紀錄</h3><ul class="shipping-history" id="receiptHistory"></ul>
 </section>
+</section>
+<section class="page" data-page="shipping" hidden>
 <section class="card stock" id="shipping">
 <div class="step-head"><span class="step-no">3</span><div><h2>揀貨出貨</h2><p>選已預留的訂單，每個品項都掃描貨品標籤、填批次和實出數量，整單一次出貨。確認出貨後會扣除現有庫存並釋放該筆預留。</p></div></div>
 <label>待出貨訂單<select id="shipOrder" aria-describedby="shipOrderHelp"></select></label>
@@ -318,6 +367,8 @@
 </div>
 <h3>出貨紀錄</h3><ul id="shippingHistory" class="shipping-history"></ul>
 </section>
+</section>
+<section class="page" data-page="inventory" hidden>
 <section class="card stock" id="inventory">
   <div class="split"><div class="step-head"><span class="step-no step-no-plain" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg></span><div><h2>蔬果庫存總覽</h2><p>可用 = 現有 − 已預留。紅色為不足、黃色為偏低。</p></div></div><label class="stock-filter">篩選品類<select id="stockCategory"><option value="">全部品項</option><option>蔬菜</option><option>水果</option></select></label></div>
   <details class="unit-note"><summary>單位說明</summary><p class="caption" id="stockUnits">箱裝、袋裝以整箱、整袋顯示，小數捨去；散裝與變動重量品項以 kg 顯示。不足＝可用不到 1 單位，偏低＝不到 3 單位。</p></details>
@@ -326,7 +377,9 @@
     <tbody id="stock"></tbody>
   </table>
 </section>
+</section>
 </main>
+</div>
 <dialog id="receiptLabelDialog" class="label-dialog" aria-labelledby="receiptLabelTitle">
   <div class="split">
     <h2 id="receiptLabelTitle">標籤資料夾</h2>
