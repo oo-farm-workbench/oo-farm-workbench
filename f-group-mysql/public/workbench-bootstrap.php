@@ -24,14 +24,6 @@ function lockWorkbenchInventory(PDO $db): void {
 }
 
 function isLocalWorkbenchRequest(): bool {
-    // The private gateway injects this server-to-server token after authenticating staff.
-    if (getenv('OO_FARM_ACCOUNTING_ENABLED') === '1' && (string)getenv('OO_FARM_ACCOUNTING_SCHEMA') !== '') {
-        $token = (string)getenv('OO_FARM_ACCOUNTING_GATEWAY_TOKEN');
-        if (strlen($token) < 32 || !hash_equals($token, $_SERVER['HTTP_X_OO_FARM_ACCOUNTING_GATEWAY'] ?? '')) {
-            return false;
-        }
-    }
-
     $host = $_SERVER['HTTP_HOST'] ?? '';
     $configuredHost = getenv('OO_FARM_LOCAL_HOST');
     if ($configuredHost) {
@@ -46,4 +38,16 @@ function isLocalWorkbenchRequest(): bool {
     $scheme = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http';
     return ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
         || ($_SERVER['HTTP_ORIGIN'] ?? '') === $scheme . '://' . $host;
+}
+
+/** Deployment opt-in for restricted, synthetic-only workbenches. */
+function isDemoWorkbenchRequest(): bool {
+    if (getenv('OO_FARM_DEMO_MODE') !== '1' || !isLocalWorkbenchRequest()) return false;
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
+    return isLoopbackWorkbench();
+}
+
+function isLoopbackWorkbench(): bool {
+    return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+        && preg_match('/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/Di', $_SERVER['HTTP_HOST'] ?? '') === 1;
 }

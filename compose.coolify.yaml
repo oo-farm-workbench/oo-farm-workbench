@@ -11,10 +11,10 @@ services:
       # 允許開啟工作台的網址（逗號分隔），在 Coolify 環境變數設定，例如 127.0.0.1:8787,localhost:8787,line-bot.nycu.site
       OO_FARM_LOCAL_HOST: ${OO_FARM_LOCAL_HOST:-127.0.0.1:8787,localhost:8787}
       OO_FARM_ACCOUNTING_ENABLED: ${OO_FARM_ACCOUNTING_ENABLED:-0}
-      OO_FARM_ACCOUNTING_SCHEMA: ${OO_FARM_ACCOUNTING_SCHEMA:-}
-      OO_FARM_ACCOUNTING_GATEWAY_TOKEN: ${OO_FARM_ACCOUNTING_GATEWAY_TOKEN:-}
+      OO_FARM_ACCOUNTING_SCHEMA: ${OO_FARM_DB_NAME:-oo_farm_demo}
+      OO_FARM_DEMO_MODE: ${OO_FARM_DEMO_MODE:-0}
       OO_FARM_DAILY_BRIEF_ENABLED: ${OO_FARM_DAILY_BRIEF_ENABLED:-0}
-      OO_FARM_DAILY_BRIEF_SCHEMA: ${OO_FARM_DAILY_BRIEF_SCHEMA:-}
+      OO_FARM_DAILY_BRIEF_SCHEMA: ${OO_FARM_DB_NAME:-oo_farm_demo}
       OO_FARM_DAILY_BRIEF_FAX_RESERVE_PER_DAY: ${OO_FARM_DAILY_BRIEF_FAX_RESERVE_PER_DAY:-5}
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       # 加好友綁定客戶時用 LINE reply API 回覆（lib/line-customer.php）；沒設定就只記等待狀態、不回覆
@@ -40,6 +40,7 @@ services:
       - ./f-group-mysql/lib:/srv/workbench/lib:ro
       - ./f-group-mysql/cli:/tools:ro
       - ./f-group-mysql/migrations:/srv/workbench/migrations:ro
+      - ./datasets/accounting-demo/team-prices.json:/srv/workbench/datasets/accounting-demo/team-prices.json:ro
       - ./docker/coolify-forwarded-proto.php:/coolify/coolify-forwarded-proto.php:ro
       - ./docker/oo-farm-ai-config.php:/oo-farm-ai/oo-farm-ai-config.php:ro
       # 傳真客戶／商品別名（faxMasterDataPath 會找 /srv/workbench/data/01_master_data.json）

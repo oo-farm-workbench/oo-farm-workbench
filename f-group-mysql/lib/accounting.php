@@ -15,8 +15,11 @@ function accountingEnabled(PDO $db): bool
     $configured = (string)getenv('OO_FARM_ACCOUNTING_SCHEMA');
     if ($configured !== '') {
         if (!preg_match('/^[A-Za-z0-9_]{1,64}$/D', $configured) || $schema !== $configured
-            || strlen((string)getenv('OO_FARM_ACCOUNTING_GATEWAY_TOKEN')) < 32) {
-            throw new RuntimeException('Accounting deployment configuration is incomplete or targets the wrong schema.');
+            || getenv('OO_FARM_DEMO_MODE') !== '1') {
+            throw new RuntimeException('Accounting requires the configured classroom demonstration schema.');
+        }
+        if (PHP_SAPI !== 'cli' && !isDemoWorkbenchRequest()) {
+            throw new RuntimeException('Accounting requires the restricted classroom demonstration workbench.');
         }
     } elseif (!in_array($schema, [
         'oo_farm_accounting_integration', 'oo_farm_accounting_integration_fresh',
@@ -25,6 +28,8 @@ function accountingEnabled(PDO $db): bool
         'oo_farm_accounting_integration_acc6c_multi',
     ], true)) {
         throw new RuntimeException('Configure the accounting deployment schema.');
+    } elseif (PHP_SAPI !== 'cli' && !isLoopbackWorkbench()) {
+        throw new RuntimeException('The local accounting schema is limited to loopback.');
     }
 
     accountingCheckSchema($db);
