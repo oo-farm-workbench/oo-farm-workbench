@@ -54,6 +54,12 @@ function orderTarget(PDO $db, string $source): ?string {
     return openssl_decrypt(substr($raw, 28), 'aes-256-gcm', hash('sha256', getenv('OO_FARM_LINE_CHANNEL_SECRET') ?: '', true),
         OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16)) ?: null;
 }
+function orderSourceHasLineSender(PDO $db, string $source): bool {
+    $q = $db->prepare('SELECT 1 FROM line_inbox WHERE source_id=? AND sender_code IS NOT NULL
+        UNION ALL SELECT 1 FROM line_audio_jobs WHERE source_id=? AND sender_code IS NOT NULL');
+    $q->execute([$source, $source]);
+    return (bool)$q->fetchColumn();
+}
 function isOrderText(PDO $db, string $text): bool {
     $products = $db->query('SELECT * FROM products')->fetchAll();
     foreach (extractVoiceLines($text, $products) as $line) {
@@ -70,6 +76,9 @@ function orderAckClaim(PDO $db, string $source, string $text): bool {
 }
 // Must run within the inventory transaction: rollback also rolls back the number and outbox.
 function orderNotifyQueue(PDO $db, string $source): void {
+    // 沒有 LINE 帳號的來源（電話錄音 CLI 匯入、示範單）不排通知：只確保訂單編號，避免覆核卡出現「通知失敗」。
+    // LINE 文字（line_inbox）與 LINE 語音（line_audio_jobs → phone_inbox，channel=PHONE）都有 sender_code，照常通知。
+    if (!orderSourceHasLineSender($db, $source)) { orderNumberFor($db, 'ORD-' . $source); return; }
     $q=$db->prepare('SELECT 1 FROM order_notifications WHERE source_id=?');
     $q->execute([$source]);
     if ($q->fetchColumn()) {

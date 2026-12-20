@@ -509,11 +509,19 @@ function orderDraftConfirm(PDO $db, string $sender, ?string $confirmMessage, ?st
     if (!orderDraftsReady($db)) return null;
     $since = (new DateTimeImmutable('now', new DateTimeZone('Asia/Taipei')))->modify('-' . DRAFT_CONFIRM_HOURS . ' hours')->format('Y-m-d H:i:s');
     // 兩張表的字元集排序規則不同（正式站 line_order_acknowledgements 是 uca1400），分開查避免 JOIN 比對錯誤
-    $q = $db->prepare('SELECT source_id FROM line_inbox WHERE sender_code = ? AND received_at >= ? ORDER BY received_at DESC LIMIT 50');
+    $q = $db->prepare('SELECT source_id, received_at FROM line_inbox WHERE sender_code = ? AND received_at >= ? ORDER BY received_at DESC LIMIT 50');
     $q->execute([$sender, $since]);
+    $candidates = $q->fetchAll(PDO::FETCH_KEY_PAIR);
+    // LINE 語音（轉寫後 push 過辨識內容，lib/voice-order-ack.php）也可以回「確認」
+    if ($db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'line_audio_jobs'")->fetchColumn()) {
+        $q = $db->prepare("SELECT source_id, received_at FROM line_audio_jobs WHERE sender_code = ? AND status = 'done' AND received_at >= ? ORDER BY received_at DESC LIMIT 50");
+        $q->execute([$sender, $since]);
+        $candidates += $q->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+    arsort($candidates, SORT_STRING);
     $ack = $db->prepare('SELECT 1 FROM line_order_acknowledgements WHERE source_id = ?');
     $acked = null;
-    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $candidate) {
+    foreach (array_keys($candidates) as $candidate) {
         $ack->execute([$candidate]);
         if ($ack->fetchColumn()) { $acked = $candidate; break; }
     }

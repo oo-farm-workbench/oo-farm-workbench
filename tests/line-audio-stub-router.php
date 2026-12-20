@@ -78,7 +78,9 @@ if ($path === '/inference' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     file_put_contents($calls, 'inference ' . ($ok ? $_FILES['file']['size'] : 'missing') . "\n", FILE_APPEND);
     if (!$ok) { http_response_code(400); exit; }
     header('Content-Type: application/json');
-    echo json_encode(['text' => '客戶代碼 C21，明天請送菠菜，六公斤裝，兩箱。'], JSON_UNESCAPED_UNICODE);
+    // /tmp/whisper-text 存在時回它的內容（tests/voice-order-notify.php 測非訂購語音用）
+    $heard = is_file('/tmp/whisper-text') ? trim((string)file_get_contents('/tmp/whisper-text')) : '客戶代碼 C21，明天請送菠菜，六公斤裝，兩箱。';
+    echo json_encode(['text' => $heard], JSON_UNESCAPED_UNICODE);
     exit;
 }
 http_response_code(404);
