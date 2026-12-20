@@ -171,10 +171,10 @@ function cashRead(PDO $db,array $input): array
         $eventParams=[$kind,$party,$from,$until];
     }
     $summary=cashPeriodSummary($db,$kind,$party,$from,$until);
-    return ['today'=>cashToday(),'month'=>$month,'parties'=>$parties,'documents'=>$docs,'summary'=>$summary,
+    return ['today'=>cashToday(),'month'=>$month,'parties'=>accountingPartyRows($parties),'documents'=>accountingPartyRows($docs),'summary'=>$summary,
         'generated_at'=>(new DateTimeImmutable('now',new DateTimeZone('Asia/Taipei')))->format('Y-m-d H:i:s'),
         'provisional'=>$start->modify('last day of this month')->format('Y-m-d')>=cashToday(),
-        'events'=>$summaryOnly || ($statement && $party==='')?[]:cashEventQuery($db,$eventWhere,$eventParams)->fetchAll()];
+        'events'=>$summaryOnly || ($statement && $party==='')?[]:accountingPartyRows(cashEventQuery($db,$eventWhere,$eventParams)->fetchAll())];
 }
 
 function cashPeriodSummary(PDO $db,string $kind,string $party,string $from,string $until): array

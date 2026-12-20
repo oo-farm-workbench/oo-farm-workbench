@@ -53,7 +53,7 @@ function reportTransactions(PDO $db,string $where,array $params): iterable
         WHERE $where ORDER BY d.transaction_date DESC,d.document_id DESC,l.line_no",$params);
     $last=null;
     while ($r=$rows->fetch()) {
-        yield [$r['transaction_date'],reportKind($r['kind']),$r['document_id'],$r['source'],$r['party_id'],$r['party_name'],
+        yield [$r['transaction_date'],reportKind($r['kind']),$r['document_id'],$r['source'],$r['party_id'],accountingPartyName($r['party_name']),
             $r['line_no'],$r['sku_id'],$r['name'],$r['specification'],$r['billed_quantity'],
             reportBasis($r['basis']??''),$r['unit_price'],$r['amount'],$last===$r['document_id']?null:$r['total_amount']];
         $last=$r['document_id'];
@@ -66,7 +66,7 @@ function reportCashRows(iterable $events): iterable
     foreach ($events as $r) {
         $reverse=$r['event_type']==='reversal';
         $key=$r['event_type'].'-'.$r['payment_id'];
-        yield [$reverse?'沖回':'收付款','P-'.$r['payment_id'],reportKind($r['kind']),$r['party_id'],$r['party_name'],
+        yield [$reverse?'沖回':'收付款','P-'.$r['payment_id'],reportKind($r['kind']),$r['party_id'],accountingPartyName($r['party_name']),
             $r['effective_date'],reportTaipei($r['recorded_utc']),['cash'=>'現金','transfer'=>'銀行轉帳','other'=>'其他'][$r['method']],
             isset($seen[$key])?null:($reverse?'-'.$r['payment_total']:$r['payment_total']),
             $r['document_id'],$r['shipment_order_id']??$r['receipt_id'],$r['applied'],$r['operator_label'],
@@ -137,7 +137,7 @@ function reportCsv(PDO $db,array $input,string $type): iterable
             yield ['方向','對象編號','對象名稱','交易日期','帳務憑證','原始單號','帳款總額','有效已收付','未結清','付款狀態'];
             $rows=cashQuery($db,"SELECT * FROM acc_balances d WHERE $where ORDER BY d.transaction_date,d.document_id",$params);
             foreach ($rows as $r) {
-                yield [reportKind($r['kind']),$r['party_id'],$r['party_name'],$r['transaction_date'],$r['document_id'],
+                yield [reportKind($r['kind']),$r['party_id'],accountingPartyName($r['party_name']),$r['transaction_date'],$r['document_id'],
                     $r['receipt_id']??$r['shipment_order_id'],$r['total_amount'],$r['paid'],$r['outstanding'],
                     ['unpaid'=>'未付款','partial'=>'部分付款','settled'=>'已結清'][$r['status']]];
             }

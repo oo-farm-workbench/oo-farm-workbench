@@ -68,6 +68,19 @@ function accountingCheckSchema(PDO $db): void
     }
 }
 
+function accountingPartyName(?string $name): ?string
+{
+    return $name === null ? null : preg_replace('/(?:\s*[（(]虛構[）)])+$/u', '', trim($name));
+}
+
+function accountingPartyRows(array $rows, string $field = 'party_name'): array
+{
+    foreach ($rows as &$row) {
+        $row[$field] = accountingPartyName($row[$field]);
+    }
+    return $rows;
+}
+
 function accountingTransaction(PDO $db): void
 {
     if (!$db->inTransaction()) {
@@ -346,7 +359,7 @@ function accountingState(PDO $db): array
     }
     return [
         'prices' => accountingPrices($db), 'locked' => $locked,
-        'suppliers' => $db->query('SELECT supplier_id,display_name FROM acc_suppliers WHERE active=TRUE ORDER BY supplier_id')->fetchAll(),
+        'suppliers' => accountingPartyRows($db->query('SELECT supplier_id,display_name FROM acc_suppliers WHERE active=TRUE ORDER BY supplier_id')->fetchAll(), 'display_name'),
     ];
 }
 
@@ -412,7 +425,7 @@ function accountingOverview(PDO $db,array $input): array
     $chartEnd=$chartStart->modify('last day of this month')->format('Y-m-d');
     $days=accountingPeriodDays($db,$chartStart,$chartEnd);
     return ['month'=>substr($monthStart,0,7),'chart_month'=>$chartMonth,'from'=>$params[0],'to'=>$params[1],
-        'totals'=>array_intersect_key($totals,['sales'=>true,'purchases'=>true]),'days'=>$days,'documents'=>$list->fetchAll(),'page'=>$page,'per_page'=>$size,'total'=>$total];
+        'totals'=>array_intersect_key($totals,['sales'=>true,'purchases'=>true]),'days'=>$days,'documents'=>accountingPartyRows($list->fetchAll()),'page'=>$page,'per_page'=>$size,'total'=>$total];
 }
 
 function accountingDocumentDetail(PDO $db, mixed $id): array
@@ -431,6 +444,7 @@ function accountingDocumentDetail(PDO $db, mixed $id): array
     $lines = $db->prepare('SELECT line_no,l.sku_id,p.name,l.specification,l.basis,l.unit_price,l.billed_quantity,l.amount
         FROM acc_document_lines l LEFT JOIN products p USING(sku_id) WHERE l.document_id=? ORDER BY line_no');
     $lines->execute([$id]);
+    $row['party_name'] = accountingPartyName($row['party_name']);
     return $row + ['lines'=>$lines->fetchAll()];
 }
 
