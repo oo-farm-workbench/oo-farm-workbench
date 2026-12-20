@@ -480,6 +480,10 @@
 #fax .fax-check { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; color: #42594c; white-space: nowrap; }
 #fax .fax-check input { width: auto; margin: 0; }
 #fax .fax-review-table .btn-link { font-size: 12px; padding: 0; }
+/* 文件實重只給秤重計價商品：固定規格那列不顯示輸入，整張都沒有就整欄隱藏 */
+#fax .fax-review-table.fax-no-weight th:nth-child(6), #fax .fax-review-table.fax-no-weight td:nth-child(6) { display: none; }
+#fax .fax-review-table td.weight-off > * { display: none; }
+#fax .fax-review-table td.weight-off::after { content: "—"; color: #8a998e; }
 
 #fax .fax-resolutions { margin-top: 12px; padding: 10px 12px; border-left: 3px solid #d0a85c; background: #fbf3df; border-radius: 6px; }
 #fax #faxReviewResolutions { display: grid; gap: 8px; }
@@ -518,6 +522,7 @@
   #fax .fax-review-table td:first-child::before { display: none; }
   #fax .fax-review-table td:first-child { width: auto; }
   #fax .fax-review-table td:nth-child(8) { text-align: left; }
+  #fax .fax-review-table td.weight-off { display: none; }
   #fax .fax-check { white-space: normal; }
 }
 

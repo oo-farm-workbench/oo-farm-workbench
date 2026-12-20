@@ -741,7 +741,7 @@ try {
         $status = $stmt->fetchColumn();
         if ($status === 'shipped') throw new DomainException('這筆訂單已完成出貨，無法再新增或修改預留。請按「重新讀取」查看最新狀態。');
         if ($source === 'SRC-DEMO-02') {
-            if ($status !== 'reserved') throw new DomainException('這是電話改單，原 LINE 訂單目前沒有有效預留。請先回到原 LINE 訂單確認並預留，再提交這筆改單。');
+            if ($status !== 'reserved') throw new DomainException('這是語音改單，原 LINE 訂單目前沒有有效預留。請先回到原 LINE 訂單確認並預留，再提交這筆改單。');
         }
         $date = $input['date'] ?? '';
         $parsed = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)

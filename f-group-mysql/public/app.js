@@ -13,16 +13,17 @@ const drafts = {
 const docId = source => source === phone ? line.source_id : source.source_id;
 const orders = new Map();
 let liveSources = [];
-// 來源分類：電話（模擬電話錄音逐字稿）、LINE 文字、LINE 語音、傳真；各來源頁與「訂單覆核」篩選共用。
-const SOURCE_KINDS = {phone: "電話", line: "LINE", voice: "LINE 語音", fax: "傳真"};
+// 來源分類：LINE 文字、LINE 語音（代替電話接單）、傳真；各來源頁與「訂單覆核」篩選共用。
+// 電話管道已移除：後端 phone_inbox／channel=PHONE 仍保留（LINE 語音轉寫也寫在這裡），畫面一律歸「LINE 語音」。
+const SOURCE_KINDS = {line: "LINE", voice: "LINE 語音", fax: "傳真"};
 let queueSourceFilter = "all";
 // 第二階段：客戶送貨地址、草稿合併／拆開、客戶確認
 let customerAddressMap = {};
 let draftSplits = new Set();
 let lineAudioJobList = [];
 function sourceKind(source) {
-  if (!source.live) return ({LINE: "line", PHONE: "phone", FAX: "fax"})[source.channel] ?? "line";
-  if (source.channel === "PHONE") return source.via === "LINE" ? "voice" : "phone";
+  if (!source.live) return ({LINE: "line", PHONE: "voice", FAX: "fax"})[source.channel] ?? "line";
+  if (source.channel === "PHONE") return "voice";
   return "line";
 }
 function sourceTag(kind) {
@@ -43,7 +44,7 @@ const lineFriend = source => source.customer_id ? "「" + customerLabel(source.c
 // 已從待辦刪除的示範單（伺服器 demo_dismissed 表）。
 let dismissedDemo = new Set();
 let trash = [];
-// 關鍵字過濾掉的 LINE／電話訊息（lib/inbox-filter.php）
+// 關鍵字過濾掉的 LINE／LINE 語音訊息（lib/inbox-filter.php）
 let filtered = [];
 let filterKeywords = [];
 let filterKeywordsShown = null;
@@ -440,7 +441,7 @@ function updateReviewButtons(order) {
   if (reviewSaving) reason = "正在寫入資料庫…";
   else if (selected.unsent_at) reason = "客戶已收回這則 LINE 訊息，不能新增或修改預留。如需釋放庫存，請按「取消訂單」。";
   else if (order?.status === "shipped") reason = "這筆訂單已出貨，不能再修改。出貨紀錄在 ③ 揀貨出貨。";
-  else if (waitingForLine) reason = "這是電話改單：請先在左側選原 LINE 訂單（SRC-DEMO-01）按「確認並預留」，再回來套用改單。";
+  else if (waitingForLine) reason = "這是語音改單：請先在左側選原 LINE 訂單（SRC-DEMO-01）按「確認並預留」，再回來套用改單。";
   get("confirm").disabled = !!reason;
   get("addLine").disabled = !!reason;
   showHint("confirmHint", reviewSaving ? "" : reason);
@@ -455,8 +456,8 @@ function sourceButton(source, reserved = false) {
   button.setAttribute("aria-pressed", String(!selectedFaxOrderId && source === selected));
   const channel = document.createElement("small");
   channel.textContent = source.live ? (source.via === "LINE" ? "LINE 語音" + lineFriend(source) + " · " + source.received_at.slice(0, 16)
-    : source.channel === "PHONE" ? "模擬電話錄音逐字稿 · " + source.call_date : "LINE" + lineFriend(source) + " · " + source.received_at.slice(0, 16))
-    : ({LINE:"LINE 示範",PHONE:"模擬電話錄音逐字稿 · 改單",FAX:"傳真示範"})[source.channel];
+    : source.channel === "PHONE" ? "LINE 語音 · " + source.call_date : "LINE" + lineFriend(source) + " · " + source.received_at.slice(0, 16))
+    : ({LINE:"LINE 示範",PHONE:"LINE 語音示範 · 改單",FAX:"傳真示範"})[source.channel];
   const original = document.createElement("strong");
   const raw = source.unsent_at ? "客戶已收回這則 LINE 訊息。" : source.raw_text;
   original.textContent = raw.length > 100 ? raw.slice(0, 100) + "…" : raw;
@@ -484,7 +485,7 @@ function sourceButton(source, reserved = false) {
       feedback(source.unsent_at ? "客戶已收回訊息。請聯繫客戶釐清是否要取消預留。"
         : "請依照客戶原文，核對客戶、商品規格、數量與交貨日。");
     } else {
-      feedback(source === phone && !orders.has(docId(source)) ? "請先確認原 LINE 訂單，再覆核電話改單。"
+      feedback(source === phone && !orders.has(docId(source)) ? "請先確認原 LINE 訂單，再覆核語音改單。"
         : drafts[source.source_id] ? "已帶入模擬草稿，請核對後送出。" : "來源有歧義，請先向客戶確認商品與單位。");
     }
   });
@@ -749,7 +750,7 @@ function renderFiltered() {
     const info = document.createElement("div");
     const meta = document.createElement("small");
     const who = item.sender_code && lineFriendNames[item.sender_code] ? "「" + lineFriendNames[item.sender_code] + "」" : "";
-    meta.textContent = (item.channel === "PHONE" ? (item.via === "LINE" ? "LINE 語音" : "電話") : "LINE") + who
+    meta.textContent = (item.channel === "PHONE" ? "LINE 語音" : "LINE") + who
       + " · " + String(item.received_at).slice(5, 16)
       + (item.rule && item.rule !== "keyword" ? " · " + item.keyword : " · 關鍵字「" + item.keyword + "」");
     const text = document.createElement("strong");
@@ -782,7 +783,7 @@ get("orderLookup")?.addEventListener("submit", async event => {
     const name = String(order.customer_name ?? order.customer_id).replace(/（虛構）$/, "");
     const old = (order.old_numbers ?? []).filter(number => number !== order.order_no);
     result.textContent = (order.order_no ?? order.order_id) + " · " + name + " · " + (STATUS_LABELS[order.status] ?? order.status)
-      + " · " + ({LINE: "LINE", PHONE: "電話", FAX: "傳真"}[order.channel] ?? order.channel)
+      + " · " + ({LINE: "LINE", PHONE: "LINE 語音", FAX: "傳真"}[order.channel] ?? order.channel)
       + " · 接單 " + order.received_date + " · 交貨 " + order.delivery_date
       + (String(order.matched_by).startsWith("old_no") ? "（以舊編號 " + term + " 找到）" : "")
       + (old.length ? " · 舊編號 " + old.join("、") : "")
@@ -806,8 +807,8 @@ function renderTrash() {
     row.className = "trash-item";
     const info = document.createElement("div");
     const meta = document.createElement("small");
-    const channel = demo ? ({LINE:"LINE 示範",PHONE:"電話 · 改單",FAX:"傳真示範"})[demo.channel]
-      : item.channel === "PHONE" ? "電話／語音" : "LINE";
+    const channel = demo ? ({LINE:"LINE 示範",PHONE:"LINE 語音示範 · 改單",FAX:"傳真示範"})[demo.channel]
+      : item.channel === "PHONE" ? "LINE 語音" : "LINE";
     meta.textContent = channel + " · 刪除於 " + String(item.dismissed_at).slice(5, 16);
     const text = document.createElement("strong");
     const raw = (demo ? demo.raw_text : item.raw_text) ?? item.source_id;
@@ -833,7 +834,7 @@ function pendingSourceItem(source) {
 // ① 接單：各來源一頁，只列該來源收到的訊息；點一筆切到「② 訂單覆核」。
 function renderChannels(kindCount) {
   const all = [...liveSources, ...demoSources()];
-  for (const [kind, key] of [["phone", "ch-phone"], ["line", "ch-line"], ["voice", "ch-voice"]]) {
+  for (const [kind, key] of [["line", "ch-line"], ["voice", "ch-voice"]]) {
     const sources = all.filter(source => sourceKind(source) === kind);
     get(key + "-list").replaceChildren(...sources.map(source => {
       const button = sourceButton(source, true);
@@ -959,7 +960,7 @@ function render() {
   const customer = customers.find(item => item.customer_id === selected.customer_id);
   const isAudio = selected.live && selected.channel === "PHONE";
   const origin = isAudio && selected.via === "LINE" ? "LINE 語音 · " + selected.received_at.slice(0, 16)
-    : isAudio ? "電話錄音 · " + selected.call_date
+    : isAudio ? "LINE 語音 · " + selected.call_date
     : selected.live ? "LINE · " + selected.received_at.slice(0, 16) : selected.source_id;
   const sender = !selected.sender_code || selected.customer_id ? "" : lineFriendNames[selected.sender_code]
     ? " · LINE 名稱「" + lineFriendNames[selected.sender_code] + "」" : " · 聯絡代碼 " + selected.sender_code;

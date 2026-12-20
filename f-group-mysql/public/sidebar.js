@@ -18,6 +18,7 @@
   // 帳務子選單對應帳務頁裡的分頁按鈕
   const ACC_TABS = {"accounting": "accTabOverview", "acc-receivable": "accTabReceivable", "acc-payable": "accTabPayable",
     "acc-prices": "accTabPrices", "acc-monthly": "accTabMonthly"};
+  const LEGACY_ROUTES = {"ch-phone": "ch-voice", "phone": "ch-voice", "ch-phone-list": "ch-voice", "voice": "ch-voice"};
   const pageEl = key => document.querySelector('.page[data-page="' + CSS.escape(key) + '"]');
   const linkFor = key => links.find(link => link.dataset.route === key);
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -29,6 +30,8 @@
     let key = String(hash ?? "").replace(/^#/, "");
     try { key = decodeURIComponent(key); } catch { /* 保持原樣 */ }
     if (!key) return {route: DEFAULT_PAGE, page: DEFAULT_PAGE};
+    // 電話管道已移除（改用 LINE 語音代替電話接單），舊連結導到 LINE 語音頁
+    if (LEGACY_ROUTES[key]) key = LEGACY_ROUTES[key];
     if (ACC_TABS[key]) return {route: key, page: "accounting"};
     if (pageEl(key)) return {route: key, page: key};
     const target = byId(key);
@@ -227,7 +230,6 @@
     return match ? Number(match[0]) : 0;
   };
   const BADGES = {
-    "ch-phone": () => ({count: number("ch-phone-count")}),
     "ch-line": () => ({count: number("ch-line-count")}),
     "ch-voice": () => ({count: number("ch-voice-count")}),
     "fax": () => ({count: number("chFaxCount")}),
@@ -266,7 +268,7 @@
     queued = true;
     requestAnimationFrame(() => { queued = false; renderBadges(); });
   };
-  for (const id of ["ch-phone-count", "ch-line-count", "ch-voice-count", "chFaxCount", "queueCount", "reservedCount", "sumToShip", "sumShort", "filterSummary", "trashBox", "lineLinkSummary"]) {
+  for (const id of ["ch-line-count", "ch-voice-count", "chFaxCount", "queueCount", "reservedCount", "sumToShip", "sumShort", "filterSummary", "trashBox", "lineLinkSummary"]) {
     const element = byId(id);
     if (element) new MutationObserver(scheduleBadges).observe(element, {childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
   }

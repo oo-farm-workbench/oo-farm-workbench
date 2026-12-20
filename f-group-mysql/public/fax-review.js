@@ -122,6 +122,12 @@
     }
   }
 
+  // 整張單都沒有秤重商品（也沒有原稿實重）時，整欄「文件實重 kg」連表頭一起隱藏。
+  function syncWeightColumn() {
+    const any = (active?.lineInputs ?? []).map(line => line.syncWeight()).some(Boolean);
+    rows.closest("table")?.classList.toggle("fax-no-weight", !any);
+  }
+
   function inputField(kind, label, value) {
     const element = document.createElement(kind);
     element.setAttribute("aria-label", label);
@@ -263,7 +269,15 @@
       const weight = document.createElement("output");
       weight.textContent = "—";
       append(weight);
-      sku.addEventListener("change", () => { showSpec(); confirmed.checked = false; });
+      // 文件實重只給秤重計價（conversion_mode=actual_weight）商品用；固定規格商品不顯示，
+      // 除非原稿已辨識出實重（後端仍會檢查，要讓人看得到才能核對或清掉）。
+      const syncWeight = () => {
+        const selected = catalog.products.find(product => product.sku_id === sku.value);
+        const show = selected?.conversion_mode === "actual_weight" || actual.value.trim() !== "";
+        cells[5].classList.toggle("weight-off", !show);
+        return show;
+      };
+      sku.addEventListener("change", () => { showSpec(); confirmed.checked = false; syncWeight(); syncWeightColumn(); });
       if (source.manual && items.length > 1) {
         const remove = document.createElement("button");
         remove.type = "button";
@@ -277,8 +291,9 @@
       rows.append(row);
       const fieldCells = {sku_id: cells[1], package_spec: cells[2], unit: cells[3], quantity: cells[4], actual_weight_kg: cells[5]};
       const fieldInputs = {sku_id: sku, package_spec: spec, unit, quantity, actual_weight_kg: actual};
-      return {sku, spec, unit, quantity, actual, confirmed, actualConfirmed, weight, fieldCells, fieldInputs};
+      return {sku, spec, unit, quantity, actual, confirmed, actualConfirmed, weight, fieldCells, fieldInputs, syncWeight};
     });
+    syncWeightColumn();
     resolutions.replaceChildren();
     active.resolutionInputs = (source.display_issues ?? []).map(issue => {
       const label = document.createElement("label");
@@ -378,6 +393,10 @@
       const cell = line?.fieldCells[issue.field];
       if (!cell) return false;
       line.fieldInputs[issue.field].setAttribute("aria-invalid", "true");
+      if (issue.field === "actual_weight_kg") {
+        cell.classList.remove("weight-off");
+        rows.closest("table")?.classList.remove("fax-no-weight");
+      }
       const hint = document.createElement("span");
       hint.className = "field-hint error inline-issue";
       hint.textContent = message;

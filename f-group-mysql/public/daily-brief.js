@@ -116,7 +116,9 @@
       if(group.historical)card.append(el("small","歷史模擬 · 不列為目前營運異常"));
       const advice=group.historical?null:(data.summary??[]).find(g=>g.id===group.id)?.text;
       if(advice)card.append(el("p",advice));
-      const channels=Object.entries(group.channels).map(([name,count])=>channelName(name)+" "+count+" 筆");
+      const merged={};
+      for(const [name,count] of Object.entries(group.channels))merged[channelName(name)]=(merged[channelName(name)]??0)+count;
+      const channels=Object.entries(merged).map(([name,count])=>name+" "+count+" 筆");
       card.append(el("p",channels.join("、")));
       if(visible.length!==group.count)card.append(el("small","筆數按本分類全範圍計算，明細套用目前篩選。"));
       const notes=[...new Set(visible.flatMap(t=>t.kind==="stock"?[]:t.notes))];
@@ -142,7 +144,7 @@
     }
   }
   function channelName(channel){
-    return channel.replace(/^PHONE/,"電話").replace(/^FAX/,"傳真");
+    return channel.replace(/^PHONE/,"LINE 語音").replace(/^FAX/,"傳真");
   }
   async function load(post=false,auto=false){
     if(busy){if(!post)queued=true;return;}
