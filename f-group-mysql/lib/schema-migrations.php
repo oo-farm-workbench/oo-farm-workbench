@@ -90,7 +90,7 @@ function schemaMigrationStatements(string $sql): array
 }
 
 /** 套用前備份整個資料庫（有設定 OO_FARM_MIGRATION_BACKUP_DIR 才做；設定了卻失敗就中止）。 */
-function schemaMigrationBackup(): ?string
+function schemaMigrationBackup(string $tag = ''): ?string
 {
     $dir = getenv('OO_FARM_MIGRATION_BACKUP_DIR');
     if (!$dir) return null;
@@ -98,9 +98,10 @@ function schemaMigrationBackup(): ?string
     $dsn = (string)getenv('OO_FARM_DB_DSN');
     if (!preg_match('/host=([^;]+)/', $dsn, $h) || !preg_match('/dbname=([^;]+)/', $dsn, $d))
         throw new RuntimeException('Backup needs host and dbname in OO_FARM_DB_DSN.');
-    $file = rtrim($dir, '/').'/'.$d[1].'-'.gmdate('Ymd-His').'-pre-migrate.sql';
+    $file = rtrim($dir, '/').'/'.$d[1].'-'.gmdate('Ymd-His').$tag.'-pre-migrate.sql';
+    $port = preg_match('/(?:^|;)port=(\d+)(?:;|$)/D', $dsn, $match) ? ' -P '.escapeshellarg($match[1]) : '';
     $cmd = 'mariadb-dump --single-transaction --routines --triggers -h '.escapeshellarg($h[1])
-        .' -u '.escapeshellarg((string)getenv('OO_FARM_DB_USER')).' --result-file='.escapeshellarg($file).' '.escapeshellarg($d[1])
+        .$port.' -u '.escapeshellarg((string)getenv('OO_FARM_DB_USER')).' --result-file='.escapeshellarg($file).' '.escapeshellarg($d[1])
         .' && gzip -f '.escapeshellarg($file);
     $env = ['MYSQL_PWD' => (string)getenv('OO_FARM_DB_PASSWORD'), 'PATH' => getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin'];
     $p = proc_open(['sh', '-c', $cmd], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);

@@ -37,7 +37,7 @@ function accountingMigrationValidate(array $files,array $rows): void
     if(array_diff_key($rows,$files))throw new RuntimeException('Unknown accounting migration in ledger.');
 }
 
-function accountingMigrate(PDO $db,string $schema,array $files): array
+function accountingMigrate(PDO $db,string $schema,array $files,?callable $beforeApply=null): array
 {
     if($db->query('SELECT DATABASE()')->fetchColumn()!==$schema)throw new RuntimeException('Target schema mismatch.');
     $lock='accounting:migrate:'.substr(hash('sha256',$schema),0,40);
@@ -59,6 +59,11 @@ function accountingMigrate(PDO $db,string $schema,array $files): array
             AND table_name='products' AND column_name='unit_price'");
         if((int)$core->fetchColumn()!==11||(int)$price->fetchColumn()!==1)
             throw new RuntimeException('Core schema is incomplete. Check the core migration checklist first.');
+        if(!array_diff_key($files,$rows)){
+            accountingCheckSchema($db);
+            return $rows;
+        }
+        if($beforeApply!==null)$beforeApply();
         $db->exec("CREATE TABLE IF NOT EXISTS acc_schema_migrations (
             migration_name VARCHAR(160) CHARACTER SET ascii PRIMARY KEY,
             checksum CHAR(64) CHARACTER SET ascii NOT NULL,

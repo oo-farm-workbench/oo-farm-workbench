@@ -33,6 +33,14 @@ try {
     if ($mode === 'apply') {
         $done = schemaMigrate($db, $files, fn($m) => print($m.PHP_EOL));
         echo $schema.': '.($done ? count($done).' migration(s) applied' : 'up to date').PHP_EOL;
+        if (getenv('OO_FARM_ACCOUNTING_AUTO_UPGRADE') === '1') {
+            require_once $root.'/lib/accounting-post-deploy.php';
+            try {
+                accountingPostDeploy($db, $root, $schema, __DIR__.'/init-accounting-prices.php', fn($m) => print($m.PHP_EOL));
+            } catch (PDOException $e) {
+                throw new RuntimeException('Accounting migration failed (SQLSTATE '.$e->getCode().'). Check the accounting ledger.');
+            }
+        }
     } elseif ($mode === 'baseline') {
         foreach (schemaMigrationBaseline($db, $files, $arg) as $n) echo 'baseline '.$n.PHP_EOL;
     } elseif ($mode === 'retry') {

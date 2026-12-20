@@ -9,7 +9,7 @@
 - **正式站（Coolify）每次部署完會自動在 web 容器執行 `php /tools/migrate.php apply`**，只跑還沒跑過的檔案。有新檔案要跑時，會先用 `mariadb-dump` 備份整個資料庫到 web 容器的 `/db-backups`（Docker volume `oo-farm-db-backups`，保留最近 20 份）。備份失敗就整批不跑。
 - 所以流程就是：**新增一個 migration 檔 → 推上 main → 部署時自動套用**。
 - 001–015 在正式站是以前手動跑的，已登記成 `baseline`。
-- 會計模組 `migrations/accounting/` 是另一套（`cli/migrate-accounting.php`，見 [acc-8d-deployment.md](acc-8d-deployment.md)），不在這裡處理。
+- 會計模組 `migrations/accounting/` 是另一套（`cli/migrate-accounting.php`，見 [acc-8d-deployment.md](acc-8d-deployment.md)），帳務檔案不進核心清單。經管理者核准，可由同一部署後命令接續執行獨立帳務升級，見 [ACC-9A 部署流程](acc-9a-deployment.md)。
 
 ## 查目前資料庫狀態（API）
 
