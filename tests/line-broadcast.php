@@ -197,7 +197,9 @@ hook([say($u3, 'bc-302', '木棉')]);
 $pending = $db->prepare('SELECT 1 FROM line_customer_pending WHERE sender_code = ?');
 $pending->execute([code($u3)]);
 expectCast(inInbox($db, 'bc-301') && inInbox($db, 'bc-302') && !linkOf($db, $u3) && !$pending->fetchColumn()
-    && replies('tok-bc-301') === [] && replies('tok-bc-302') === [], '一般訂單與部分店名照常進待辦，不回覆、不記失敗');
+    && count(replies('tok-bc-301')) <= 1 && !str_contains(replies('tok-bc-301')[0] ?? '', '綁定')
+    && (replies('tok-bc-301') === [] || str_contains(replies('tok-bc-301')[0], '請問以下品項要哪一種規格'))
+    && replies('tok-bc-302') === [], '一般訂單與部分店名照常進待辦，不回綁定訊息、不記失敗（高麗菜有兩種規格只回詢問規格）');
 
 // 已綁定的人回店名：照常進待辦，不改綁
 $u4 = 'UB400000000000000000000000000b004';

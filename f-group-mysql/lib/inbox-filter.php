@@ -121,6 +121,9 @@ function inboxFilterSplit(array $sources, string $channel, array $keywords, arra
             $keyword = inboxFilterMatch($text, $keywords);
             $rule = $keyword !== null ? 'keyword' : (inboxFilterIsBindingReply($text, $customers) ? 'binding_reply' : 'no_order');
         }
+        // 剛被問規格的客戶回「大箱」「5公斤」「2」：留下來併進原本那張草稿
+        if ($rule !== null && !isset($kept[$id]) && !empty($context['awaiting_spec'][$source['sender_code'] ?? ''])
+            && function_exists('voiceSpecReply') && voiceSpecReply($text) !== null) $rule = null;
         if ($rule === null) {
             $keep[] = $source;
         } else {

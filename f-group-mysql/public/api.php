@@ -210,7 +210,8 @@ function state(PDO $db): array {
     // 已經有訂單（任何狀態、即使沒有明細）的來源不過濾
     $orderIds = array_flip(array_merge(array_column($orders, 'id'), $db->query("SELECT source_id FROM orders
         WHERE source_id LIKE 'SRC-LINE-%' OR source_id LIKE 'SRC-PHONE-%'")->fetchAll(PDO::FETCH_COLUMN)));
-    $filterContext = ['customers' => $customers, 'products' => $products];
+    $filterContext = ['customers' => $customers, 'products' => $products,
+        'awaiting_spec' => orderDraftAwaitingSpec($lineSources, $orderIds)];
     [$lineSources, $filteredLine] = inboxFilterSplit($lineSources, 'LINE', $filterKeywords, $filterKept, $orderIds, $filterContext);
     [$phoneSources, $filteredPhone] = inboxFilterSplit($phoneSources, 'PHONE', $filterKeywords, $filterKept, $orderIds, $filterContext);
     // 同一 LINE 帳號連續傳來的訊息合併成一筆草稿（lib/order-drafts.php）

@@ -167,6 +167,9 @@ try {
                 $followUp = $draft && !$draft['ordered'] && ($draft['merged_count'] ?? 1) > 1
                     && array_filter($draft['lines'] ?? [], fn($l) => !empty($l['sku_id']))
                     && inboxFilterOrderSignal($text, [], $built['product_names']) !== null;
+                // 客戶回覆規格（「大箱」「5公斤」「2」）併進草稿後，再回一次辨識內容
+                $specAnswer = $draft && !$draft['ordered'] && ($draft['merged_count'] ?? 1) > 1 && voiceSpecReply($text) !== null;
+                if ($specAnswer) $followUp = true;
                 if (!$isOrder && !$followUp) continue;
                 $claim = $db->prepare('INSERT IGNORE INTO line_order_acknowledgements VALUES (?)');
                 $claim->execute([$source]);
@@ -185,7 +188,8 @@ try {
                     }
                 }
                 $default = customerDefaultAddress($db, $draft['customer_id'] ?? null);
-                $replies[] = [$orderReplyTokens[$source], orderDraftReplyText($draft, $built['products'], $built['customers'], $default['address'] ?? null)];
+                $replies[] = [$orderReplyTokens[$source], orderDraftReplyAll($built['siblings'] ?? [$draft], $draft, $built['products'],
+                    $built['customers'], $default['address'] ?? null, $built['prices'] ?? orderDraftPrices($db))];
             } catch (Throwable $e) {
                 error_log('LINE order reply skipped: ' . $e->getMessage());
             }

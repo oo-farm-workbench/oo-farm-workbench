@@ -150,6 +150,32 @@ function extractVoiceItem(string $text, array $products): array {
         $byUnit = array_values(array_filter($named, fn($p) => count($unitNames) === 1 && $p['source_unit'] === $unitNames[0]));
         if (count($byUnit) === 1) $product = $byUnit[0];
         else $candidates = $byUnit ?: $named;
+        // 「高麗菜大箱」「小袋的」：客戶自己說了大／小，從候選裡挑公斤數最大／最小的那一種
+        if (!$product && preg_match('/([大小])\s*(?:箱|袋|包|份|的|裝)/u', $text, $size)) {
+            $sized = array_values(array_filter($candidates, fn($p) => (float)($p['kg_per_unit'] ?? 0) > 0));
+            usort($sized, fn($a, $b) => (float)$a['kg_per_unit'] <=> (float)$b['kg_per_unit']);
+            $pick = $size[1] === '大' ? end($sized) : reset($sized);
+            $sizes = array_map(fn($p) => (float)$p['kg_per_unit'], $sized);
+            if ($pick && count($sized) === count($candidates) && count(array_unique($sizes)) === count($sizes)) {
+                $product = $pick;
+                $candidates = [];
+            }
+        }
+    }
+    // 只有「品名＋數字」沒寫單位（「高麗菜 3」「地瓜葉2」「洋蔥兩個」「兩顆高麗菜」）：數量照樣帶出，單位當成主檔包裝單位並標記待確認。
+    $looseQuantity = $looseWord = null;
+    if (!$amounts && count($names) === 1 && count($scales) === 0) {
+        $name = preg_quote($names[0], '/');
+        $word = '(個|顆|份|件|盒|把|粒|顆的)?';
+        $stop = '(?![\d.／\/:：月日號點時年-]|\s*(?:箱|袋|kg|公斤|斤|克|g|元|塊|號|月|日))';
+        if (preg_match('/' . $name . '\s*(?:[大小]\s*(?:箱|袋|包|份|的|裝)\s*)?[:：]?\s*(' . $number . ')\s*' . $word . $stop . '/iu', $text, $loose)
+            || preg_match('/(?<![\d.\/／])(' . $number . ')\s*(個|顆|份|件|盒|把|粒)\s*(?:的)?\s*' . $name . '/iu', $text, $loose)) {
+            $value = voiceNumber($loose[1]);
+            if ($value !== null && $value >= 1 && $value <= 9999 && abs($value - round($value)) < .00000001) {
+                $looseQuantity = $value;
+                $looseWord = $loose[2] ?? '';
+            }
+        }
     }
     $quantity = $unit = $weight = null;
     if (count($names) <= 1) {
@@ -164,9 +190,15 @@ function extractVoiceItem(string $text, array $products): array {
         if ($product && $product['conversion_mode'] === 'actual_weight' && count($amounts['公斤'] ?? []) === 1) {
             $weight = $amounts['公斤'][0];
         }
+        if ($quantity === null && $looseQuantity !== null) {
+            $units = array_unique(array_column($product ? [$product] : $candidates, 'source_unit'));
+            $quantity = $looseQuantity;
+            $unit = count($units) === 1 ? reset($units) : null;
+        }
     }
     return ['product' => $product, 'quantity' => $quantity, 'unit' => $unit, 'weight' => $weight,
-        'names' => $names, 'text' => $text, 'candidates' => $product ? [] : $candidates];
+        'names' => $names, 'text' => $text, 'candidates' => $product ? [] : $candidates,
+        'unit_word' => $quantity !== null && $quantity === $looseQuantity && !$amounts ? $looseWord : null];
 }
 
 function voiceLine(array $item): array {
@@ -174,10 +206,39 @@ function voiceLine(array $item): array {
     return ['sku_id' => $product['sku_id'] ?? null, 'name' => $product['name'] ?? ($item['names'][0] ?? null),
         'quantity' => $item['quantity'], 'source_unit' => $item['unit'], 'weight_kg' => $item['weight'],
         'product_unit' => $product['source_unit'] ?? null,
+        'unit_guessed' => $item['unit_word'] ?? null,
         'actual_weight' => ($product['conversion_mode'] ?? '') === 'actual_weight',
         'candidates' => array_map(fn($p) => ['sku_id' => $p['sku_id'], 'specification' => $p['specification'] ?? null,
             'source_unit' => $p['source_unit'], 'kg_per_unit' => isset($p['kg_per_unit']) ? (float)$p['kg_per_unit'] : null],
             $item['candidates'] ?? [])];
+}
+
+/**
+ * 客戶回覆規格的短訊息（工作台問過「要哪種規格」之後）：「10公斤」「5kg的」「大箱」「都要小的」「2」「第1種」。
+ * 回傳 ['kg'=>5.0]｜['size'=>'large'|'small']｜['number'=>2]，不是規格回覆回 null。
+ */
+function voiceSpecReply(string $text): ?array {
+    $t = preg_replace('/[\s，,。.!！~～、]+$/u', '', trim(mb_convert_kana($text, 'as'))) ?? '';
+    $t = preg_replace('/\s+/u', '', $t) ?? '';
+    $t = preg_replace('/^(?:那|我|那我)?(?:要|選|就|改|改成|換成|用)?/u', '', $t) ?? '';
+    $t = preg_replace('/(?:的|那種|那個|那款|規格|就好|好了|謝謝|喔|哦|唷)+$/u', '', $t) ?? '';
+    if ($t === '' || mb_strlen($t) > 10) return null;
+    if (preg_match('/^(\d+(?:\.\d+)?|[一二兩三四五六七八九十]+)\s*(?:kg|公斤)(?:裝|箱|袋|包)?$/iu', $t, $m)) {
+        $kg = voiceNumber($m[1]);
+        return $kg !== null && $kg > 0 ? ['kg' => $kg] : null;
+    }
+    if (preg_match('/^(?:都要|全部要|全部|都)?([大小])(?:箱|袋|包|份|裝)?$/u', $t, $m)) return ['size' => $m[1] === '大' ? 'large' : 'small'];
+    if (preg_match('/^(?:第|選項)?([1-9]|[一二兩三四五六七八九])(?:號|種|項)?$/u', $t, $m)) {
+        $n = voiceNumber($m[1]);
+        return $n !== null ? ['number' => (int)$n] : null;
+    }
+    return null;
+}
+
+/** 沒寫包裝單位的數量：「訊息只寫 3（沒寫單位），先當作 3 箱」。 */
+function voiceGuessNote(array $line): string {
+    $n = rtrim(rtrim(number_format((float)$line['quantity'], 3, '.', ''), '0'), '.');
+    return '訊息只寫「' . $n . ($line['unit_guessed'] ?? '') . '」沒寫包裝單位，' . ($line['source_unit'] ? '先當作 ' . $n . ' ' . $line['source_unit'] : '請確認數量單位');
 }
 
 /** 核對提示：「第1項（高麗菜）有 5 kg／箱、3 kg／箱 兩種規格，請選規格」。 */
@@ -264,12 +325,14 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
         $notes[] = '聽到多個品項，請逐項核對';
         foreach ($lines as $index => $line) {
             $label = '第' . ($index + 1) . '項' . ($line['name'] ? '（' . $line['name'] . '）' : '');
+            if ($line['unit_guessed'] !== null) $notes[] = $label . voiceGuessNote($line);
             if (!$line['sku_id']) $notes[] = $label . voiceCandidateNote($line);
             elseif (!$line['quantity'] || $line['source_unit'] !== $line['product_unit']) $notes[] = $label . '確認數量與單位';
             elseif ($line['actual_weight'] && !$line['weight_kg']) $notes[] = $label . '確認實秤公斤數';
         }
     } else {
         $single = voiceLine($item);
+        if ($single['unit_guessed'] !== null) $notes[] = voiceGuessNote($single);
         if (!$product) $notes[] = ($single['candidates'] ? ($single['name'] ?? '') : '') . voiceCandidateNote($single);
         if (!$quantity || ($product && $unit !== $product['source_unit'])
             || (!$product && $single['candidates'] && array_diff(array_column($single['candidates'], 'source_unit'), [$unit])))
@@ -282,8 +345,8 @@ function extractVoiceOrder(string $transcript, DateTimeImmutable $callDate, arra
         'customer_id'=>$customer, 'sku_id'=>$product['sku_id'] ?? null, 'quantity'=>$quantity, 'source_unit'=>$unit,
         'weight_kg'=>$weight, 'delivery_date'=>$date, 'customer_candidates'=>array_column($customerCandidates, 'customer_id'),
         'lines'=>array_map(fn($line) => array_filter(array_intersect_key($line,
-            array_flip(['sku_id', 'name', 'quantity', 'source_unit', 'weight_kg', 'candidates'])),
-            fn($value, $key) => $key !== 'candidates' || $value, ARRAY_FILTER_USE_BOTH), $lines),
+            array_flip(['sku_id', 'name', 'quantity', 'source_unit', 'weight_kg', 'candidates', 'unit_guessed'])),
+            fn($value, $key) => ($key !== 'candidates' || $value) && ($key !== 'unit_guessed' || $value !== null), ARRAY_FILTER_USE_BOTH), $lines),
         'review_note'=>$notes ? '待人工核對：' . implode('、', $notes) . '。' : '已擷取主要欄位，請對照逐字稿確認。',
     ];
 }

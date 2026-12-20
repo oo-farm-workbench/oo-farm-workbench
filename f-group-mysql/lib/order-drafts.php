@@ -82,16 +82,69 @@ function orderConfirmWord(string $text): bool {
 }
 
 /** 依時間順序合併各則訊息的品項：同商品後面的數量是修正（覆蓋），有追加用語才相加；只有數量的一則用來補／改唯一的品項。 */
+/** 還在等客戶回覆規格的 LINE 帳號（有未建單的訊息，品項規格待選）：這些人回「大箱」「5」不要被過濾。 */
+function orderDraftAwaitingSpec(array $sources, array $orderIds): array {
+    $awaiting = [];
+    foreach ($sources as $source) {
+        if (isset($orderIds[$source['source_id']]) || empty($source['sender_code'])) continue;
+        if (orderDraftOpenSpecs($source['lines'] ?? [])) $awaiting[$source['sender_code']] = true;
+    }
+    return $awaiting;
+}
+
+/** 合併中的品項有規格待選（候選 2 種以上）的索引。 */
+function orderDraftOpenSpecs(array $lines): array {
+    return array_keys(array_filter($lines, fn($m) => empty($m['sku_id']) && count($m['candidates'] ?? []) > 1));
+}
+
+/** 客戶回覆規格（voiceSpecReply）套到規格待選的品項；有套到回 true。選項號碼依詢問訊息的順序（所有待選品項接續編號）。 */
+function orderDraftApplySpecReply(array &$merged, array $reply): bool {
+    $open = orderDraftOpenSpecs($merged);
+    if (!$open) return false;
+    $set = function (int $index, array $candidate) use (&$merged): void {
+        $merged[$index]['sku_id'] = $candidate['sku_id'];
+        $merged[$index]['source_unit'] ??= $candidate['source_unit'] ?? null;
+        unset($merged[$index]['candidates']);
+    };
+    if (isset($reply['size'])) {
+        $done = false;
+        foreach ($open as $index) {
+            $sized = array_values(array_filter($merged[$index]['candidates'], fn($c) => (float)($c['kg_per_unit'] ?? 0) > 0));
+            $kgs = array_map(fn($c) => (float)$c['kg_per_unit'], $sized);
+            if (count($sized) !== count($merged[$index]['candidates']) || count(array_unique($kgs)) !== count($kgs)) continue;
+            usort($sized, fn($a, $b) => (float)$a['kg_per_unit'] <=> (float)$b['kg_per_unit']);
+            $set($index, $reply['size'] === 'large' ? end($sized) : $sized[0]);
+            $done = true;
+        }
+        return $done;
+    }
+    $value = (float)($reply['kg'] ?? $reply['number']);
+    $matches = [];
+    foreach ($open as $index) foreach ($merged[$index]['candidates'] as $candidate) {
+        if ((float)($candidate['kg_per_unit'] ?? 0) === $value) $matches[] = [$index, $candidate];
+    }
+    if (count($matches) === 1) { $set(...$matches[0]); return true; }
+    if ($matches || !isset($reply['number'])) return false;
+    $options = [];
+    foreach ($open as $index) foreach ($merged[$index]['candidates'] as $candidate) $options[] = [$index, $candidate];
+    if ($reply['number'] < 1 || $reply['number'] > count($options)) return false;
+    $set(...$options[$reply['number'] - 1]);
+    return true;
+}
+
 function orderDraftMergeLines(array $messages): array {
     $merged = [];
     foreach ($messages as $message) {
+        $specReply = voiceSpecReply((string)$message['text']);
+        // 有規格待選時，短短的規格回覆只拿來定規格；對不到任何規格（「10公斤」但只有 3／5 kg）也不拿去改數量
+        if ($specReply && orderDraftOpenSpecs($merged)) { orderDraftApplySpecReply($merged, $specReply); continue; }
         $add = (bool)preg_match('/追加|加訂|加購|多加|再加|再來|再一|另外加|加一|也要|還要/u', (string)$message['text']);
         foreach ($message['lines'] as $line) {
             $sku = $line['sku_id'] ?? null;
             $quantity = $line['quantity'] ?? null;
             // 前面有規格還沒定的品項（「高麗菜5箱」有 3kg／5kg 兩種）：
             // 後面補「高麗菜5公斤的」或只回「5公斤」→ 定下規格；後面又寫「高麗菜4箱」→ 同一項改數量。
-            $open = array_keys(array_filter($merged, fn($m) => empty($m['sku_id']) && !empty($m['candidates'])));
+            $open = orderDraftOpenSpecs($merged);
             $target = null;
             foreach ($open as $index) {
                 $skus = array_column($merged[$index]['candidates'], 'sku_id');
@@ -99,6 +152,12 @@ function orderDraftMergeLines(array $messages): array {
                     $target = $index;
                     break;
                 }
+            }
+            // 「高麗菜改3箱」沒寫規格，但前面已經定了高麗菜 5 kg／箱 → 改那一項
+            if ($target === null && !$sku && !empty($line['candidates'])) {
+                $skus = array_column($line['candidates'], 'sku_id');
+                $hits = array_keys(array_filter($merged, fn($m) => !empty($m['sku_id']) && in_array($m['sku_id'], $skus, true)));
+                if (count($hits) === 1) $target = $hits[0];
             }
             if ($target === null && !$sku && empty($line['name']) && count($open) === 1 && ($line['source_unit'] ?? null) === '公斤' && $quantity !== null) {
                 $bySize = array_values(array_filter($merged[$open[0]]['candidates'], fn($c) => (float)($c['kg_per_unit'] ?? 0) === (float)$quantity));
@@ -136,7 +195,7 @@ function orderDraftMergeLines(array $messages): array {
                 }
                 unset($existing);
                 $merged[] = $line;
-            } elseif ($quantity !== null && count($merged) === 1 && !$add) {
+            } elseif ($quantity !== null && count($merged) === 1 && !$add && empty($line['name'])) {
                 $merged[0]['quantity'] = $quantity;
                 $merged[0]['source_unit'] = $line['source_unit'] ?? $merged[0]['source_unit'];
                 if (($line['weight_kg'] ?? null) !== null) $merged[0]['weight_kg'] = $line['weight_kg'];
@@ -177,7 +236,15 @@ function orderDraftCombine(array $group, array $draftState): array {
     $primary['customer_confirmed_at'] = $confirmedAt;
     $primary['changed_after_confirm'] = $confirmedAt !== null
         && (bool)array_filter($group, fn($m) => (string)$m['received_at'] > (string)$confirmedAt);
-    if (count($group) === 1) return $primary;
+    $multiDate = [];
+    foreach ($group as $member) if (count($dates = orderDraftDatesIn((string)$member['raw_text'])) > 1) $multiDate = $dates;
+    $warn = $multiDate ? '這則訊息寫了 ' . count($multiDate) . ' 個交貨日（' . implode('、', $multiDate) . '），可能是不同訂單，請分開建單。' : '';
+    if (count($group) === 1) {
+        if ($warn !== '') $primary['review_note'] = $warn . ($primary['review_note'] ?? '');
+        $primary['multi_date'] = $multiDate;
+        return $primary;
+    }
+    $primary['multi_date'] = $multiDate;
     $primary['merged_sources'] = array_map(fn($m) => ['source_id' => $m['source_id'], 'raw_text' => $m['raw_text'],
         'received_at' => $m['received_at']], $group);
     $primary['merged_count'] = count($group);
@@ -197,13 +264,44 @@ function orderDraftCombine(array $group, array $draftState): array {
     if (empty($primary['customer_id'])) $notes[] = '確認客戶代碼或店名';
     foreach ($lines as $i => $line) {
         $label = '第' . ($i + 1) . '項' . (!empty($line['name']) ? '（' . $line['name'] . '）' : '');
+        if (isset($line['unit_guessed'])) $notes[] = $label . voiceGuessNote($line);
         if (empty($line['sku_id'])) $notes[] = $label . voiceCandidateNote($line);
         elseif (empty($line['quantity'])) $notes[] = $label . '確認數量與單位';
     }
     if (!$lines) $notes[] = '確認商品與數量';
     if (empty($primary['date'])) $notes[] = '確認交貨日期';
-    $primary['review_note'] = '合併 ' . count($group) . ' 則 LINE 訊息。' . ($notes ? '待人工核對：' . implode('、', $notes) . '。' : '已合併主要欄位，請對照原文確認。');
+    $primary['review_note'] = $warn . '合併 ' . count($group) . ' 則 LINE 訊息。' . ($notes ? '待人工核對：' . implode('、', $notes) . '。' : '已合併主要欄位，請對照原文確認。');
     return $primary;
+}
+
+/** 一則訊息裡出現的不同日期（12/23、12月25日；2026/12/30 只取月日），最多列 5 個。 */
+function orderDraftDatesIn(string $text): array {
+    preg_match_all('~(?<![\d/／])(?:20\d\d\s*[/／年.-]\s*)?(1[0-2]|0?[1-9])\s*[/／月]\s*(3[01]|[12]\d|0?[1-9])(?!\d)~u', mb_convert_kana($text, 'as'), $m, PREG_SET_ORDER);
+    $dates = [];
+    foreach ($m as $hit) $dates[(int)$hit[1] . '/' . (int)$hit[2]] = true;
+    return array_slice(array_keys($dates), 0, 5);
+}
+
+/** 訊息的交貨日（擷取結果，沒有時用 12/25 型式備援）。 */
+function orderDraftMemberDate(array $source): ?string {
+    return !empty($source['date']) ? (string)$source['date']
+        : orderDraftSimpleDate((string)($source['raw_text'] ?? ''), (string)($source['received_at'] ?? ''));
+}
+
+/**
+ * 連續訊息要不要另開一張卡：後一則「有品項＋有交貨日」且交貨日和目前這張卡不同 → 另一筆訂單（「12/23 高麗菜2箱」接「12/25 洋蔥1袋」）。
+ * 只改交期沒有品項（「交期改12/25」）、只寫品項沒寫日期 → 照舊併進目前這張卡。
+ */
+function orderDraftStartsNewDate(array $group, array $source): bool {
+    $date = orderDraftMemberDate($source);
+    if ($date === null) return false;
+    // 「改」「換成」：是在修改目前這張卡，不是另一筆
+    if (preg_match('/改|換成|更正|調整|修正/u', (string)($source['raw_text'] ?? ''))) return false;
+    $hasItems = (bool)array_filter($source['lines'] ?? [], fn($l) => !empty($l['sku_id']) || !empty($l['name']) || !empty($l['candidates']));
+    if (!$hasItems) return false;
+    $current = null;
+    foreach ($group as $member) $current = orderDraftMemberDate($member) ?? $current;
+    return $current !== null && $current !== $date;
 }
 
 /**
@@ -232,7 +330,8 @@ function orderDraftGroup(array $sources, array $draftState, array $orderIds): ar
         $last = null;
         foreach ($list as $source) {
             $at = strtotime((string)$source['received_at']);
-            if ($group && $at - $last <= $window && !isset($draftState['splits'][$source['source_id']])) {
+            if ($group && $at - $last <= $window && !isset($draftState['splits'][$source['source_id']])
+                && !orderDraftStartsNewDate($group, $source)) {
                 $group[] = $source;
             } else {
                 if ($group) $out[] = ['at' => (string)$group[0]['received_at'], 'group' => $group, 'ordered' => false];
@@ -258,16 +357,82 @@ function orderDraftGroup(array $sources, array $draftState, array $orderIds): ar
 /** 給回覆訊息用的商品文字：高麗菜 5 kg／箱 × 2 箱。 */
 function orderDraftLineText(array $line, array $productsBySku): string {
     $product = $productsBySku[$line['sku_id'] ?? ''] ?? null;
-    $specs = array_filter(array_column($line['candidates'] ?? [], 'specification'));
     $name = $product ? $product['name'] . ' ' . $product['specification'] : (($line['name'] ?? null)
-        ? $line['name'] . ($specs ? '（規格待確認：' . implode(' 或 ', $specs) . '）' : '（規格待確認）') : '品項待確認');
+        ? $line['name'] . (count($line['candidates'] ?? []) > 1 ? '（規格待選）' : '（規格待確認）') : '品項待確認');
     $unit = $product['source_unit'] ?? ($line['source_unit'] ?? '');
     $quantity = isset($line['quantity']) && $line['quantity'] !== null
         ? rtrim(rtrim(number_format((float)$line['quantity'], 3, '.', ''), '0'), '.') . ' ' . $unit : '數量待確認';
     return $name . ' × ' . $quantity;
 }
 
-function orderDraftReplyText(array $draft, array $productsBySku, array $customersById, ?string $defaultAddress): string {
+/**
+ * 詢問規格用的參考售價：會計模組目前生效的預設售價（acc_product_prices），沒有時用 products.unit_price。
+ * 回傳 sku_id => '每箱 NT$150'。目前沒有客戶專屬價。
+ */
+function orderDraftPrices(PDO $db): array {
+    $prices = [];
+    $products = array_column($db->query('SELECT * FROM products')->fetchAll(), null, 'sku_id');
+    foreach ($products as $sku => $p) {
+        if (isset($p['unit_price']) && $p['unit_price'] !== null) $prices[$sku] = ['price' => (float)$p['unit_price'], 'per' => $p['source_unit']];
+    }
+    $hasAcc = (bool)$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'acc_product_prices'")->fetchColumn();
+    if ($hasAcc) {
+        foreach ($db->query("SELECT p.sku_id, p.basis, p.unit_price FROM acc_product_prices p JOIN (
+                SELECT sku_id, MAX(effective_from) AS effective_from FROM acc_product_prices WHERE effective_from <= UTC_TIMESTAMP(6) GROUP BY sku_id
+            ) active USING (sku_id, effective_from)") as $row) {
+            $per = ['box' => '箱', 'bag' => '袋', 'kg' => 'kg'][$row['basis']] ?? null;
+            if ($per !== null && isset($products[$row['sku_id']])) $prices[$row['sku_id']] = ['price' => (float)$row['unit_price'], 'per' => $per];
+        }
+    }
+    return array_map(fn($p) => 'NT$' . rtrim(rtrim(number_format($p['price'], 2, '.', ','), '0'), '.') . '／' . $p['per'], $prices);
+}
+
+/** 規格待選的品項：一則訊息一起問，選項接續編號（客戶回號碼、公斤數或大／小都可以）。 */
+function orderDraftSpecQuestion(array $lines, array $productsBySku, array $prices): string {
+    $open = orderDraftOpenSpecs($lines);
+    if (!$open) return '';
+    $marks = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
+    $n = 0;
+    $text = "請問以下品項要哪一種規格？\n";
+    foreach ($open as $index) {
+        $line = $lines[$index];
+        $qty = isset($line['quantity']) && $line['quantity'] !== null
+            ? '，' . rtrim(rtrim(number_format((float)$line['quantity'], 3, '.', ''), '0'), '.') . ' ' . ($line['source_unit'] ?? '') : '';
+        $text .= '【' . ($line['name'] ?? '品項') . $qty . "】\n";
+        foreach ($line['candidates'] as $candidate) {
+            $spec = $candidate['specification'] ?? ($productsBySku[$candidate['sku_id']]['specification'] ?? $candidate['sku_id']);
+            $text .= ($marks[$n] ?? ($n + 1) . '.') . ' ' . $spec . (isset($prices[$candidate['sku_id']]) ? '　' . $prices[$candidate['sku_id']] : '') . "\n";
+            $n++;
+        }
+    }
+    $sample = $lines[$open[0]]['candidates'][0];
+    $kg = isset($sample['kg_per_unit']) && $sample['kg_per_unit'] ? rtrim(rtrim(number_format((float)$sample['kg_per_unit'], 3, '.', ''), '0'), '.') . '公斤' : null;
+    return $text . '請直接回覆規格，例如「' . ($kg ?? '1') . '」' . (count($open) === 1 ? '、「大箱」' : '') . '或選項號碼「1」。價格僅供參考，以實際出貨為準。';
+}
+
+/**
+ * 同一位客戶有多張草稿（不同交貨日拆開）：分筆列出各自的交貨日與品項，回「確認」一起確認。
+ * $drafts 依時間先後；規格詢問只針對 $current（客戶回覆規格會併進最新那張）。
+ */
+function orderDraftReplyAll(array $drafts, array $current, array $productsBySku, array $customersById, ?string $defaultAddress, array $prices = []): string {
+    if (count($drafts) < 2) return orderDraftReplyText($current, $productsBySku, $customersById, $defaultAddress, $prices);
+    $customer = $current['customer_id'] ?? null;
+    $customerText = $customer && isset($customersById[$customer])
+        ? preg_replace('/[（(]虛構[）)]$/u', '', $customersById[$customer]) . '（' . $customer . '）' : '待確認';
+    $text = '已收到您的訂購訊息。不同交貨日已分成 ' . count($drafts) . " 筆訂單，目前辨識內容如下：\n店名／客戶：{$customerText}\n";
+    foreach (array_values($drafts) as $i => $draft) {
+        $lines = $draft['lines'] ?? [];
+        $address = ($draft['delivery_address_text'] ?? null) ?: ($defaultAddress ? $defaultAddress . '（預設地址）' : '待確認');
+        $text .= "\n【第 " . ($i + 1) . ' 筆】交貨日：' . (!empty($draft['date']) ? $draft['date'] : '待確認') . "\n"
+            . ($lines ? implode("\n", array_map(fn($l) => '・' . orderDraftLineText($l, $productsBySku), $lines)) : '・品項待確認') . "\n"
+            . "送貨地址：{$address}\n";
+    }
+    $question = orderDraftSpecQuestion($current['lines'] ?? [], $productsBySku, $prices);
+    return $text . "\n" . ($question !== '' ? $question . "\n\n確定規格後，" : '')
+        . '內容正確請回覆「確認」（' . count($drafts) . ' 筆一起確認）；需要修改請直接傳修正（例如「高麗菜改3箱」「交期改12/26」）。人員核對預留後會通知您訂單編號。';
+}
+
+function orderDraftReplyText(array $draft, array $productsBySku, array $customersById, ?string $defaultAddress, array $prices = []): string {
     $customer = $draft['customer_id'] ?? null;
     $customerText = $customer && isset($customersById[$customer])
         ? preg_replace('/[（(]虛構[）)]$/u', '', $customersById[$customer]) . '（' . $customer . '）' : '待確認';
@@ -280,7 +445,9 @@ function orderDraftReplyText(array $draft, array $productsBySku, array $customer
         . "店名／客戶：{$customerText}\n品項：\n{$items}\n"
         . '交貨日：' . (!empty($draft['date']) ? $draft['date'] : '待確認') . "\n"
         . "送貨地址：{$address}\n\n"
-        . "內容正確請回覆「確認」；需要修改請直接傳修正（例如「高麗菜改3箱」「交期改12/26」）。人員核對預留後會通知您訂單編號。";
+        . (($question = orderDraftSpecQuestion($lines, $productsBySku, $prices)) !== '' ? $question . "\n\n確定規格後，內容正確請回覆「確認」；" : '')
+        . ($question === '' ? "內容正確請回覆「確認」；" : '')
+        . "需要修改請直接傳修正（例如「高麗菜改3箱」「交期改12/26」）。人員核對預留後會通知您訂單編號。";
 }
 
 /**
@@ -312,13 +479,26 @@ function orderDraftForSender(PDO $db, string $sender, string $source): ?array {
         $sources[] = lineCustomerApplyLink($item, $links);
     }
     [$kept] = inboxFilterSplit($sources, 'LINE', inboxFilterKeywords($db), inboxFilterKept($db), $orderIds,
-        ['customers' => $customers, 'products' => $products]);
+        ['customers' => $customers, 'products' => $products, 'awaiting_spec' => orderDraftAwaitingSpec($sources, $orderIds)]);
     $state = orderDraftState($db);
-    foreach (orderDraftGroup($kept, $state, $orderIds) as $draft) {
+    $drafts = orderDraftGroup($kept, $state, $orderIds);
+    // 同一位客戶還沒建單、24 小時內回覆過（或就是這一則）的其他草稿：拆成多張時回覆要一起列出
+    $ack = $db->prepare('SELECT 1 FROM line_order_acknowledgements WHERE source_id = ?');
+    $recent = (new DateTimeImmutable('now', new DateTimeZone('Asia/Taipei')))->modify('-' . DRAFT_CONFIRM_HOURS . ' hours')->format('Y-m-d H:i:s');
+    foreach ($drafts as $draft) {
         $ids = array_column($draft['merged_sources'] ?? [['source_id' => $draft['source_id']]], 'source_id');
         if (in_array($source, $ids, true)) {
             $draft['ordered'] = isset($orderIds[$draft['source_id']]);
-            return ['draft' => $draft, 'products' => array_column($products, null, 'sku_id'),
+            $siblings = [];
+            foreach (array_reverse($drafts) as $other) {
+                if (isset($orderIds[$other['source_id']]) || empty($other['lines'])) continue;
+                $otherIds = array_column($other['merged_sources'] ?? [['source_id' => $other['source_id']]], 'source_id');
+                $isSelf = $other['source_id'] === $draft['source_id'];
+                $replied = false;
+                foreach ($otherIds as $otherId) { $ack->execute([$otherId]); if ($ack->fetchColumn()) { $replied = true; break; } }
+                if ($isSelf || ($replied && (string)$other['received_at'] >= $recent)) $siblings[] = $other;
+            }
+            return ['draft' => $draft, 'siblings' => $siblings, 'products' => array_column($products, null, 'sku_id'), 'prices' => orderDraftPrices($db),
                 'customers' => array_column($customers, 'display_name', 'customer_id'), 'product_names' => array_column($products, 'name')];
         }
     }
@@ -341,9 +521,17 @@ function orderDraftConfirm(PDO $db, string $sender, ?string $confirmMessage, ?st
     if (!$acked) return null;
     // 確認時間＝客戶傳「確認」的時間（之後才傳的訊息算修正）
     $now = $confirmedAt ?? (new DateTimeImmutable('now', new DateTimeZone('Asia/Taipei')))->format('Y-m-d H:i:s');
-    $db->prepare('INSERT INTO line_order_confirmations (source_id, sender_code, confirm_message, confirmed_at) VALUES (?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE confirmed_at = VALUES(confirmed_at), confirm_message = VALUES(confirm_message)')
-        ->execute([$acked, $sender, $confirmMessage, $now]);
+    $save = $db->prepare('INSERT INTO line_order_confirmations (source_id, sender_code, confirm_message, confirmed_at) VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE confirmed_at = VALUES(confirmed_at), confirm_message = VALUES(confirm_message)');
+    $save->execute([$acked, $sender, $confirmMessage, $now]);
+    // 拆成多張草稿時（不同交貨日），上一則回覆一起列出的其他草稿也一起確認
+    $built = orderDraftForSender($db, $sender, $acked);
+    foreach ($built['siblings'] ?? [] as $other) {
+        $otherIds = array_column($other['merged_sources'] ?? [['source_id' => $other['source_id']]], 'source_id');
+        $last = null;
+        foreach ($otherIds as $otherId) { $ack->execute([$otherId]); if ($ack->fetchColumn()) $last = $otherId; }
+        if ($last !== null && $last !== $acked) $save->execute([$last, $sender, $confirmMessage, $now]);
+    }
     return $acked;
 }
 

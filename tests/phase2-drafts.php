@@ -199,6 +199,53 @@ p2($code === 422, '月份格式錯誤會擋');
 p2((bool)array_filter($withReserved['rows'], fn($r) => $r['estimate'] && $r['customer_id'] === 'C03'), '勾選含已預留：列出預估');
 $db->prepare('UPDATE products SET unit_price = ? WHERE sku_id = ?')->execute([$oldPrice === false ? null : $oldPrice, $sku]);
 
+// 10. 只寫品名＋數量（多種規格）→ 自動回覆問規格附價格；客戶回「大箱」併進同一張再回確認內容
+$db->exec("UPDATE products SET unit_price = 150 WHERE sku_id = 'SKU-A'");
+$db->exec("UPDATE products SET unit_price = 90 WHERE sku_id = 'SKU-B'");
+$specUser = 'U' . str_repeat('5', 32);
+$s1 = p2Say($specUser, 'sp-1', '高麗菜 3', 3);
+$ask = p2Replies('sp-1')[0] ?? '';
+$prices = orderDraftPrices($db);
+p2(str_contains($ask, '1. 高麗菜（規格待選） × 3 箱') && str_contains($ask, '請問以下品項要哪一種規格')
+    && str_contains($ask, '① 5 kg／箱　' . $prices['SKU-A']) && str_contains($ask, '② 3 kg／箱　' . $prices['SKU-B']), '「高麗菜 3」：reply 詢問規格並附售價');
+echo "---- 假 LINE 詢問規格回覆 ----\n{$ask}\n----\n";
+$s2 = p2Say($specUser, 'sp-2', '大箱', 1);
+$after = p2Replies('sp-2')[0] ?? '';
+p2(str_contains($after, '高麗菜 5 kg／箱 × 3 箱') && !str_contains($after, '請問以下品項') && str_contains($after, '回覆「確認」'), '回「大箱」：併進同一張並回覆確認內容');
+[, $state] = p2Api();
+$card = p2Card($state, $s1);
+p2($card && $card['merged_count'] === 2 && $card['lines'][0]['sku_id'] === 'SKU-A' && (float)$card['lines'][0]['quantity'] === 3.0
+    && !p2Card($state, $s2) && !in_array($s2, array_column($state['filtered'], 'source_id'), true), '覆核卡：一張，5 kg／箱 × 3（「大箱」沒被過濾、沒另開卡）');
+$lonely = p2Say('U' . str_repeat('6', 32), 'sp-3', '大箱', 0);
+[, $state] = p2Api();
+p2(!p2Replies('sp-3') && in_array($lonely, array_column($state['filtered'], 'source_id'), true), '沒被問過規格的人回「大箱」：不回覆、照樣過濾');
+$s4 = p2Say('U' . str_repeat('7', 32), 'sp-4', '菠菜兩個', 0);
+$single = p2Replies('sp-4')[0] ?? '';
+p2(str_contains($single, '菠菜 ') && str_contains($single, '× 2 箱') && !str_contains($single, '請問以下品項'), '「菠菜兩個」主檔只有一種規格：直接帶入，不問規格');
+
+// 11. 不同交貨日的連續訊息拆成兩張；回覆分兩筆列出，「確認」兩筆一起確認
+$dateUser = 'U' . str_repeat('8', 32);
+$d1 = p2Say($dateUser, 'dt-1', '12/23 高麗菜5公斤裝2箱', 4);
+$d2 = p2Say($dateUser, 'dt-2', '12/25 菠菜1箱', 3);
+$two = p2Replies('dt-2')[0] ?? '';
+p2(str_contains($two, '分成 2 筆訂單') && str_contains($two, '【第 1 筆】交貨日：') && str_contains($two, '-12-23') && str_contains($two, '-12-25')
+    && str_contains($two, '高麗菜 5 kg／箱 × 2 箱') && str_contains($two, '× 1 箱'), '不同交貨日：回覆分兩筆列出');
+echo "---- 假 LINE 拆兩筆回覆 ----\n{$two}\n----\n";
+[, $state] = p2Api();
+$c1 = p2Card($state, $d1);
+$c2 = p2Card($state, $d2);
+p2($c1 && $c2 && str_ends_with((string)$c1['date'], '-12-23') && str_ends_with((string)$c2['date'], '-12-25')
+    && $c1['lines'][0]['sku_id'] === 'SKU-A' && count($c1['lines']) === 1 && count($c2['lines']) === 1, '覆核：兩張卡、各自交期與品項');
+p2Say($dateUser, 'dt-ok', '確認', 1);
+[, $state] = p2Api();
+p2(!empty(p2Card($state, $d1)['customer_confirmed_at']) && !empty(p2Card($state, $d2)['customer_confirmed_at']), '客戶回「確認」：兩張一起標示已確認');
+$d3 = p2Say($dateUser, 'dt-3', '再加玉米筍2袋', 0);
+[, $state] = p2Api();
+p2(count(p2Card($state, $d2)['lines'] ?? []) === 2 && !p2Card($state, $d3) && count(p2Card($state, $d1)['lines']) === 1, '後一則沒寫日期：併進最近那張（12/25）');
+foreach (['sp-1', 'sp-2', 'sp-3', 'sp-4', 'dt-1', 'dt-2', 'dt-ok', 'dt-3'] as $id) {
+    $db->prepare('UPDATE line_inbox SET dismissed_at = NOW() WHERE message_id = ?')->execute([$id]);
+}
+
 // 清理：取消測試訂單、刪測試訊息
 $db->prepare("UPDATE orders SET status = 'cancelled' WHERE source_id = ?")->execute([$a]);
 foreach (['p2-a', 'p2-b', 'p2-c', 'p2-d', 'p2-e', 'p2-f', 'p2-menu', 'p2-ok'] as $id) {

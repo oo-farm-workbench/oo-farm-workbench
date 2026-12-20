@@ -57,7 +57,8 @@ function orderTarget(PDO $db, string $source): ?string {
 function isOrderText(PDO $db, string $text): bool {
     $products = $db->query('SELECT * FROM products')->fetchAll();
     foreach (extractVoiceLines($text, $products) as $line) {
-        if (!empty($line['sku_id']) && ($line['quantity'] ?? 0) > 0) return true;
+        // 有商品，或只有品名但主檔有多種規格（要問客戶規格）＋數量，都算訂購訊息
+        if ((!empty($line['sku_id']) || !empty($line['candidates'])) && ($line['quantity'] ?? 0) > 0) return true;
     }
     return false;
 }
