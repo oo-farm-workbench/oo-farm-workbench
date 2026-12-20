@@ -11,7 +11,7 @@
 
 ## 資料庫 Migration
 
-- 要改資料庫結構，照 [docs/db-migrations.md](docs/db-migrations.md) 新增 `f-group-mysql/migrations/NNN-*.sql`。正式站部署時會自動套用，本機用 `docker compose exec web php /tools/migrate.php apply`。
+- 要改資料庫結構，照 [docs/db-migrations.md](docs/db-migrations.md) 新增 `f-group-mysql/migrations/NNN-*.sql`。正式站部署時會自動套用，本機用 `docker compose exec web php /tools/migrate.php apply`。目前狀態看 `GET /migrations-api.php`（JSON）。
 
 ## 傳真整合預覽
 

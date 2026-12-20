@@ -11,6 +11,23 @@
 - 001–015 在正式站是以前手動跑的，已登記成 `baseline`。
 - 會計模組 `migrations/accounting/` 是另一套（`cli/migrate-accounting.php`，見 [acc-8d-deployment.md](acc-8d-deployment.md)），不在這裡處理。
 
+## 查目前資料庫狀態（API）
+
+`GET /migrations-api.php`（只讀 JSON，只能從工作台網址開，正式站是 <https://line-bot.nycu.site/migrations-api.php>，本機是 <http://127.0.0.1:8787/migrations-api.php>）。
+
+- `healthy`：`true` 表示全部 migration 都套用了，建的東西也都在。`false` 時看 `problems` 和 `migrations[].health`。
+- `migrations[]`：每個檔案一筆。
+  - `state`：`applied`（部署時自動跑的）、`baseline`（以前手動跑過、登記進來的）、`pending`（還沒跑）、`started`（跑到一半失敗）。
+  - `health`：`ok`、`pending`、`failed`、`drift`（紀錄說跑過，但建的表／欄位不見了）、`changed`（上線後檔案被改過）、`orphan`（紀錄有、檔案不見了）。
+  - `checks[]`：從 SQL 解析出來這個檔案建立／刪除的表、欄位、索引，`exists` 是現在資料庫裡有沒有，`ok` 是符不符合預期。後面的 migration 又改掉同一個東西時，`superseded_by` 會寫是哪個檔案。
+  - `data_changes`：檔案裡有 UPDATE／INSERT／DELETE，這部分看不出來有沒有做完。
+- `other_tables[]`：不是 migration 建的表。`source` 是 `seed`（初始化 SQL）、`ledger`（紀錄表）、`accounting`（會計模組），或 `untracked`（程式第一次用到時自己建的，沒有 migration）。
+- `accounting[]`：會計模組那套 migration 的狀態。
+- `backups[]`：最近 5 份套用前自動備份。
+
+同樣的報告也可以在容器裡跑：`php /tools/migrate.php check`（有問題時 exit 1）。
+API 不能執行 migration。套用只會在部署時自動跑，或由有主機權限的人手動跑 `apply`。
+
 ## 新增一個 migration
 
 1. 看 `f-group-mysql/migrations/` 最大的號碼，用下一號，例如 `016-order-memo.sql`。**先 `git pull`**，別人可能已經用掉那個號碼；兩個檔案同號碼時 migrate 會直接報錯擋下來。
@@ -23,7 +40,7 @@
    - 可以搬資料（`UPDATE`／`INSERT ... SELECT`），但要能重跑，也不要刪掉客戶資料。要刪欄位、刪表、改掉既有資料前，先問專案負責人。
 3. **程式要相容新舊兩種 schema**：部署時新程式會先啟動，migration 之後才跑，中間會有幾秒新程式配舊 schema。新欄位先給預設值或允許 NULL，程式讀不到也不要直接爆掉。
 4. 在本機跑一次（見下面），再把 SQL 檔和程式**放在同一個 commit 或同一個 PR** 推上去。
-5. 推上 main 後到 GitHub 看 commit 狀態 `coolify/deploy`。失敗時請有 ampere／Coolify 權限的人看部署 log。
+5. 推上 main 後到 GitHub 看 commit 狀態 `coolify/deploy`。部署完打 `GET /migrations-api.php`，確認你的檔案是 `health: ok`，而且 `healthy: true`。失敗時請有 ampere／Coolify 權限的人看部署 log。
 
 ## 已經上線的檔案不能改
 
@@ -73,3 +90,4 @@ docker compose exec web php /tools/migrate.php apply
 - [ ] 本機 `php /tools/migrate.php apply` 跑過，再跑一次顯示 `up to date`
 - [ ] SQL 和用到它的程式放在同一個 commit / PR
 - [ ] 沒有手動連進正式資料庫改 schema
+- [ ] 部署後 `GET /migrations-api.php` 顯示你的檔案 `health: ok`、`healthy: true`
