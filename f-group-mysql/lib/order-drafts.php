@@ -422,7 +422,7 @@ function orderDraftReplyAll(array $drafts, array $current, array $productsBySku,
     $text = '已收到您的訂購訊息。不同交貨日已分成 ' . count($drafts) . " 筆訂單，目前辨識內容如下：\n店名／客戶：{$customerText}\n";
     foreach (array_values($drafts) as $i => $draft) {
         $lines = $draft['lines'] ?? [];
-        $address = ($draft['delivery_address_text'] ?? null) ?: ($defaultAddress ? $defaultAddress . '（預設地址）' : '待確認');
+        $address = orderReplyAddress($draft['delivery_address_text'] ?? null, $defaultAddress);
         $text .= "\n【第 " . ($i + 1) . ' 筆】交貨日：' . (!empty($draft['date']) ? $draft['date'] : '待確認') . "\n"
             . ($lines ? implode("\n", array_map(fn($l) => '・' . orderDraftLineText($l, $productsBySku), $lines)) : '・品項待確認') . "\n"
             . "送貨地址：{$address}\n";
@@ -438,8 +438,7 @@ function orderDraftReplyText(array $draft, array $productsBySku, array $customer
         ? preg_replace('/[（(]虛構[）)]$/u', '', $customersById[$customer]) . '（' . $customer . '）' : '待確認';
     $lines = $draft['lines'] ?? [];
     $items = $lines ? implode("\n", array_map(fn($i, $l) => ($i + 1) . '. ' . orderDraftLineText($l, $productsBySku), array_keys($lines), $lines)) : '待確認';
-    $address = $draft['delivery_address_text'] ?? null;
-    $address = $address ?: ($defaultAddress ? $defaultAddress . '（預設地址）' : '待確認');
+    $address = orderReplyAddress($draft['delivery_address_text'] ?? null, $defaultAddress);
     $merged = ($draft['merged_count'] ?? 1) > 1 ? '（已合併您剛才的 ' . $draft['merged_count'] . ' 則訊息）' : '';
     return "已收到您的訂購訊息{$merged}，目前辨識內容如下：\n"
         . "店名／客戶：{$customerText}\n品項：\n{$items}\n"

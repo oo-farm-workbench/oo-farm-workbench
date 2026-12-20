@@ -759,6 +759,8 @@ p.confirm-tag { font-size: 13px; padding: 4px 10px; border-radius: 8px; }
 .order-address { display: grid; gap: 6px; margin: 10px 0; }
 .order-address label { display: grid; gap: 4px; font-weight: 600; }
 .order-address select, .order-address input { min-width: 0; width: 100%; }
+.order-address .address-use { margin-left: 4px; padding: 2px 10px; min-height: 32px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.order-address .address-use:disabled { opacity: .5; cursor: not-allowed; }
 .addr-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 10px; }
 .addr-toolbar label { display: grid; gap: 4px; font-weight: 600; min-width: min(100%, 320px); }
 .addr-form { display: grid; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #ece4cf; }

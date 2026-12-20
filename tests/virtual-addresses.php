@@ -146,3 +146,39 @@ $db->prepare('UPDATE customer_addresses SET address = ? WHERE address_id = ?')->
 $snap->execute([$a]);
 va($snap->fetchColumn() === $c10['address'], '客戶地址改了，已預留訂單的地址快照不變');
 $db->prepare('UPDATE customer_addresses SET address = ? WHERE address_id = ?')->execute([$c10['address'], $c10['address_id']]);
+
+// 5. 訊息裡寫了地址：已有預設地址的客戶仍先帶預設，訊息地址只附註（yy 12/20 15:05）
+va(orderReplyAddress('交大', '221新北市汐止區禾曦街99號3樓') === "221新北市汐止區禾曦街99號3樓（預設地址）\n（訊息內提到地址：交大；若要改送這裡，請回覆告知）", '回覆地址：預設優先＋附註訊息地址');
+va(orderReplyAddress(null, 'X路1號') === 'X路1號（預設地址）' && orderReplyAddress('X路1號', 'X路1號') === 'X路1號（預設地址）', '回覆地址：沒寫或寫的就是預設 → 不附註');
+va(orderReplyAddress('測試路1號', null) === '測試路1號' && orderReplyAddress('', null) === '待確認', '回覆地址：沒有預設才用訊息地址，都沒有待確認');
+$u2 = 'U' . str_repeat('6', 31) . 'f';
+$db->prepare("INSERT INTO line_customer_links (sender_code, customer_id, source, bind_message_id, confirmed_at) VALUES (?, 'C10', 'workbench', NULL, NOW())
+    ON DUPLICATE KEY UPDATE customer_id = 'C10'")->execute([lineSenderCode($u2)]);
+@unlink(VA_REPLY_LOG);
+$f = vaSay($u2, 'va-form', "📝 訂購表單\n1. 廠商／店名：\n2. 訂購品項及數量：高麗菜5kg 1箱\n3. 希望到貨日期：\n4. 送貨地址：交大", 1);
+$formReply = vaReplies('va-form')[0] ?? '';
+va(str_contains($formReply, '送貨地址：' . $c10['address'] . '（預設地址）') && str_contains($formReply, '訊息內提到地址：交大'),
+    'LINE 訂購表單寫「交大」：確認訊息顯示預設地址並附註：' . $formReply);
+[, $state] = vaApi();
+$card = vaCard($state, $f);
+va($card && $card['customer_id'] === 'C10' && $card['delivery_address_text'] === '交大', '覆核卡：仍保留訊息地址當提示（前端預設選中客戶預設地址）');
+// 6. 舊預留單補地址（migrations/017）：只補指定、地址空的訂單；已有地址不動；可重跑
+// 交易內測試、最後 rollback，不影響後面的測試（DEMO-03／05 是種子訂單）
+$db->beginTransaction();
+$sql017 = str_replace("\r\n", "\n", (string)file_get_contents('/migrations/017-backfill-reserved-order-addresses.sql'));
+$db->exec("INSERT INTO orders (order_id, source_id, customer_id, channel, received_date, status, delivery_date, delivery_address)
+    VALUES ('ORD-SRC-DEMO-05', 'SRC-DEMO-05', 'C02', 'LINE', '2026-11-30', 'reserved', '2026-12-31', NULL)
+    ON DUPLICATE KEY UPDATE status = 'reserved', delivery_address = NULL, delivery_address_id = NULL, customer_id = 'C02'");
+$db->exec("INSERT INTO orders (order_id, source_id, customer_id, channel, received_date, status, delivery_date, delivery_address)
+    VALUES ('ORD-SRC-DEMO-03', 'SRC-DEMO-03', 'C02', 'FAX', '2026-11-30', 'reserved', '2026-12-31', '既有手寫地址 1 號')
+    ON DUPLICATE KEY UPDATE status = 'reserved', delivery_address = '既有手寫地址 1 號', delivery_address_id = NULL, customer_id = 'C02'");
+$untouchedBefore = $db->query("SELECT order_id, delivery_address FROM orders WHERE order_id NOT IN ('ORD-SRC-DEMO-05') ORDER BY order_id")->fetchAll(PDO::FETCH_KEY_PAIR);
+foreach (schemaMigrationStatements($sql017) as $s) $db->exec($s);
+$c02 = $db->query("SELECT address_id, address FROM customer_addresses WHERE customer_id = 'C02' AND is_default = 1")->fetch();
+$row = $db->query("SELECT delivery_address_id, delivery_address FROM orders WHERE order_id = 'ORD-SRC-DEMO-05'")->fetch();
+va((int)$row['delivery_address_id'] === (int)$c02['address_id'] && $row['delivery_address'] === $c02['address'], '017：沒有地址的指定預留單補上客戶預設地址');
+$untouchedAfter = $db->query("SELECT order_id, delivery_address FROM orders WHERE order_id NOT IN ('ORD-SRC-DEMO-05') ORDER BY order_id")->fetchAll(PDO::FETCH_KEY_PAIR);
+va($untouchedAfter === $untouchedBefore, '017：已有地址的（DEMO-03 手寫地址）與其他訂單都不動');
+foreach (schemaMigrationStatements($sql017) as $s) $db->exec($s);
+va($db->query("SELECT delivery_address FROM orders WHERE order_id = 'ORD-SRC-DEMO-05'")->fetchColumn() === $c02['address'], '017：重跑不變');
+$db->rollBack();

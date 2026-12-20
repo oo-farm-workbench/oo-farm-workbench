@@ -117,6 +117,19 @@ function customerDefaultAddress(PDO $db, ?string $customer): ?array {
     return $q->fetch() ?: null;
 }
 
+/**
+ * LINE 確認訊息的送貨地址：客戶有預設地址就一律用預設地址（訊息裡寫的地址不自動蓋掉，只附註提到的地址）；
+ * 沒有預設地址才用訊息裡寫的；都沒有寫「待確認」。
+ */
+function orderReplyAddress(?string $messageAddress, ?string $defaultAddress): string {
+    $messageAddress = trim((string)$messageAddress);
+    if ($defaultAddress) {
+        return $defaultAddress . '（預設地址）' . ($messageAddress !== '' && $messageAddress !== $defaultAddress
+            ? "\n（訊息內提到地址：{$messageAddress}；若要改送這裡，請回覆告知）" : '');
+    }
+    return $messageAddress !== '' ? $messageAddress : '待確認';
+}
+
 /** action：add（新增，第一個自動設預設）、update、default、delete。 */
 function customerAddressSave(PDO $db, array $input): void {
     $action = $input['op'] ?? '';

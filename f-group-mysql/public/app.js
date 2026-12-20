@@ -1156,7 +1156,8 @@ function renderAddress(order, reset) {
   select.replaceChildren(...list.map(address => new Option((address.label ? address.label + "：" : "") + address.address
     + (address.is_default ? "（預設）" : ""), String(address.address_id))), new Option("其他地址（手動輸入）", "manual"));
   if (reset) {
-    const typed = order?.delivery_address_id ? null : order?.delivery_address ?? selected.delivery_address_text ?? null;
+    // 已存的訂單地址優先；還沒預留：客戶有預設地址一律先帶預設（訊息裡寫的地址只當提示，可一鍵改用）
+    const typed = order?.delivery_address_id ? null : order?.delivery_address ?? (list.length ? null : selected.delivery_address_text) ?? null;
     if (order?.delivery_address_id && list.some(a => a.address_id === order.delivery_address_id)) select.value = String(order.delivery_address_id);
     else if (typed) { select.value = "manual"; text.value = typed; }
     else if (list.length) select.value = String(list[0].address_id);
@@ -1167,9 +1168,26 @@ function renderAddress(order, reset) {
   text.hidden = select.value !== "manual";
   const locked = order?.status === "shipped" || !!selected.unsent_at;
   select.disabled = text.disabled = locked;
-  get("orderAddressHint").textContent = !customer ? "先選客戶，才會列出客戶的送貨地址。"
-    : list.length ? (selected.delivery_address_text && select.value !== "manual" ? "客戶訊息寫的地址：" + selected.delivery_address_text : "")
-    : "這位客戶還沒有存送貨地址，可以手動輸入，或到「設定 › 客戶送貨地址」新增。";
+  const hint = get("orderAddressHint");
+  const mentioned = (selected.delivery_address_text ?? "").trim();
+  hint.textContent = !customer ? "先選客戶，才會列出客戶的送貨地址。"
+    : list.length ? "" : "這位客戶還沒有存送貨地址，可以手動輸入，或到「設定 › 客戶送貨地址」新增。";
+  const usingMentioned = select.value === "manual" && text.value.trim() === mentioned;
+  if (customer && list.length && mentioned && !usingMentioned && !list.some(a => a.address === mentioned)) {
+    hint.append("訊息內提到地址：" + mentioned + " ");
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "address-use";
+    use.textContent = "改用這個地址";
+    use.disabled = locked;
+    use.addEventListener("click", () => {
+      reviewDirty = true;
+      select.value = "manual";
+      text.value = mentioned;
+      renderAddress(order, false);
+    });
+    hint.append(use);
+  }
 }
 function addressPayload() {
   const value = get("orderAddress").value;
