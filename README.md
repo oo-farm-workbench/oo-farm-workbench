@@ -9,6 +9,10 @@
 - [完整原始碼 ZIP（main 最新版）](https://github.com/oo-farm-workbench/oo-farm-workbench/archive/refs/heads/main.zip)，等同在 GitHub 按 **Code → Download ZIP**。儲存庫裡的 `oo-farm-workbench-source.zip` 是 2026-12-07 的舊快照，不含之後的傳真、MinIO、LINE 語音／檔案等功能，請不要再用。
 - [驗收案例的起始庫存](docs/acceptance-preconditions.md)。`05_acceptance_scenarios.json` 各案例假設的現有／預留量和種子資料不同，跑案例前先照這份把狀態做出來。
 
+## 資料庫 Migration
+
+- 要改資料庫結構，照 [docs/db-migrations.md](docs/db-migrations.md) 新增 `f-group-mysql/migrations/NNN-*.sql`。正式站部署時會自動套用，本機用 `docker compose exec web php /tools/migrate.php apply`。
+
 ## 傳真整合預覽
 
 - [傳真工作台本機設定、操作與驗收範圍](docs/fax-workbench.md)。先使用本機私有環境，參照文件套用核准的 Migration。

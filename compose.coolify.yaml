@@ -33,6 +33,8 @@ services:
       OO_FARM_GEMINI_API_KEY: ${OO_FARM_GEMINI_API_KEY:-}
       OO_FARM_AI_REQUESTS_PER_MINUTE: ${OO_FARM_AI_REQUESTS_PER_MINUTE:-10}
       OO_FARM_AI_REQUESTS_PER_DAY: ${OO_FARM_AI_REQUESTS_PER_DAY:-500}
+      # 部署完 Coolify 會在這個容器跑 php /tools/migrate.php apply，有新 migration 時先備份到這裡（見 docs/db-migrations.md）
+      OO_FARM_MIGRATION_BACKUP_DIR: /db-backups
     ports:
       - "127.0.0.1:${OO_FARM_PORT:-8787}:8080"
     volumes:
@@ -47,6 +49,7 @@ services:
       - "./F組_模擬資料集/01_master_data.json:/srv/workbench/data/01_master_data.json:ro"
       # 本機額度計數檔（rate-limit.json），重新部署要保留，所以用 named volume
       - oo-farm-ai-private:/oo-farm-ai/oo-farm-ai-private
+      - oo-farm-db-backups:/db-backups
     restart: unless-stopped
   # LINE 語音轉寫 worker：webhook 只把語音排入 line_audio_jobs，這個容器負責下載、轉寫、寫成草稿。
   # 語音辨識：OO_FARM_WHISPER_URL 指向 whisper-server（ampere 上的 oofarm-whisper），或雲端 STT（見 README）。
@@ -74,3 +77,4 @@ services:
 
 volumes:
   oo-farm-ai-private:
+  oo-farm-db-backups:
