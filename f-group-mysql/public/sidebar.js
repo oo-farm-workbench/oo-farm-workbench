@@ -6,6 +6,7 @@
   const DEFAULT_PAGE = "overview";
   const root = document.documentElement;
   const byId = id => document.getElementById(id);
+  const companyName = byId("companyName").textContent.trim();
   const sidebar = byId("sidebar");
   const nav = byId("sideNav");
   const toggle = byId("sidebarToggle");
@@ -76,7 +77,7 @@
       title.append(badge);
     }
     title.append(labelOf(link) || "總覽");
-    document.title = (labelOf(link) || "總覽") + "｜OOO農產公司";
+    document.title = (labelOf(link) || "總覽") + "｜" + companyName;
   }
 
   function show(resolved, {focus = false, scroll = true} = {}) {
