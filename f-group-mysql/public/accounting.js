@@ -40,6 +40,12 @@ const accounting = (() => {
     return rate && units ? (rate * units + 50000n) / 100000n : null;
   }
 
+  // 90.0000 → 90；12.5000 → 12.5（後端兩種寫法都收）
+  function plain(value) {
+    const text = String(value ?? "");
+    return text.includes(".") ? text.replace(/0+$/,"").replace(/\.$/,"") : text;
+  }
+
   function money(value) {
     return "NT$ " + value / 100n + "." + String(value % 100n).padStart(2,"0");
   }
@@ -61,9 +67,9 @@ const accounting = (() => {
     host.dataset.key = key;
     host.replaceChildren(element("legend","交易售價（模擬）"));
     const note = element("p",status === "reserved"
-      ? (lock ? "已鎖定版本 " + lock.revision + "。改價須再次確認並留下原因。"
-              : "此單已預留但沒有價格版本。請人工補確認後再出貨。")
-      : "預估金額。預留成功時才鎖定售價。");
+      ? (lock ? "已鎖定版本 " + lock.revision + "。照價目表不用另外確認；要改價才填原因。"
+              : "此單還沒有價格版本：出貨時會自動依價目表鎖定，也可以現在按「依價目表鎖定售價」。")
+      : "已自動帶入價目表售價，按「確認並預留」就會鎖定。要改價再改單價並填原因。");
     note.className = "caption";
     host.append(note);
     const previous = drafts.get(key);
@@ -77,20 +83,22 @@ const accounting = (() => {
         basisSelect(product,previous?.lines[index]?.basis ?? old?.basis ?? defaultPrice?.basis));
       const input = control(row,"確認單價",element("input"));
       input.inputMode = "decimal";
-      input.value = previous?.lines[index]?.unit_price ?? old?.unit_price ?? defaultPrice?.unit_price ?? "";
+      input.value = plain(previous?.lines[index]?.unit_price ?? old?.unit_price ?? defaultPrice?.unit_price ?? "");
       const estimate = element("p");
       estimate.className = "caption";
-      host.append(element("p",defaultPrice ? "目前預設 " + defaultPrice.unit_price + " 元／" + labels[defaultPrice.basis]
+      host.append(element("p",defaultPrice ? "價目表 " + plain(defaultPrice.unit_price) + " 元／" + labels[defaultPrice.basis]
         : "此商品尚無有效的預設售價。"),row,estimate);
       return {unit,input,estimate,defaultPrice,sku:line.sku_id};
     });
     const total = element("p");
     total.setAttribute("aria-live","polite");
     host.append(total);
-    const operator = control(host,"價格確認人（操作標記）",element("input"));
+    const operator = control(host,"價格確認人（選填）",element("input"));
     operator.maxLength = 80;
+    operator.placeholder = "留空記為「" + (state.default_operator ?? "價目表預設") + "」";
     operator.value = previous?.operator ?? "";
-    const reason = control(host,"人工調價、重新確認或補確認原因",element("textarea"));
+    const reason = control(host,"改價原因（只有改價時必填）",element("textarea"));
+    reason.placeholder = "照價目表不用填";
     reason.rows = 1;
     reason.maxLength = 500;
     reason.value = previous?.reason ?? "";
@@ -112,12 +120,19 @@ const accounting = (() => {
         row.estimate.textContent = (q.quantity || "—") + " " + (products.get(row.sku)?.source_unit ?? "") + " · 預估小計 " + (amount === null ? "待確認" : money(amount));
       });
       total.textContent = "預估總額 " + (complete ? money(sum) : "待確認");
+      const edited = fields.some((row,index) => {
+        const base = old => old && row.unit.value === old.basis && scaled(row.input.value.trim(),4,10) === scaled(old.unit_price,4,10);
+        return row.input.value.trim() !== "" && !base(row.defaultPrice) && !base(lock?.lines[index]);
+      });
+      reason.required = edited;
+      reason.closest("label").classList.toggle("error", edited && !reason.value.trim());
+      host.dataset.priceEdited = edited ? "1" : "";
     };
     host.refreshAccounting = updated => { quantities = updated; update(); };
     // Assign one listener for this host even when the order changes.
     host.oninput = () => { drafts.set(key,collect()); update(); };
     if (status === "reserved") {
-      const confirm = element("button",lock ? "重新確認交易價格" : "補確認並鎖定售價");
+      const confirm = element("button",lock ? "重新確認交易價格" : "依價目表鎖定售價");
       confirm.type = "button";
       confirm.className = "btn quiet";
       const feedback = element("p");
@@ -168,18 +183,34 @@ const accounting = (() => {
       select.dataset.sku = sku;
       select.replaceChildren(...bases(products.get(sku)).map(code => new Option("每" + labels[code],code)));
       const price = get("accPurchasePrice");
-      if (document.activeElement !== price) price.value = "";
+      // 換商品：上一個商品自動帶的價格清掉，下面重新帶這個商品的模擬進價；手動填的保留。
+      if (price.dataset.auto === price.value) price.value = "";
+    }
+    {
+      // 採購單價空著（或仍是自動帶的）就帶這個商品的模擬進價，可改。
+      const price = get("accPurchasePrice");
+      const simulated = state?.purchase_prices?.[sku];
+      if (simulated && bases(products.get(sku)).includes(simulated.basis) && document.activeElement !== price
+        && (!price.value.trim() || price.dataset.auto === price.value)) {
+        select.value = simulated.basis;
+        price.value = plain(simulated.unit_price);
+        price.dataset.auto = price.value;
+      }
     }
     const product = products.get(sku);
     const count = get("receiptQty").value;
     const weight = product?.mode === "actual_weight" ? get("receiptWeight").value
       : product && count ? (Number(count) * Number(product.factor)).toFixed(3) : "";
     const amount = cents(get("accPurchasePrice").value,select.value === "kg" ? weight : count);
-    // acc_product_prices 是售價（不是採購成本），只當參考顯示，不自動填進採購單價。
+    // 採購單價自動帶 product_purchase_prices 模擬進價（售價×0.6，migrations/019），可改；售價只當參考。
     const sale = state?.prices?.[sku];
+    const simulated = state?.purchase_prices?.[sku];
+    const price = get("accPurchasePrice");
+    const auto = simulated && price.value && price.dataset.auto === price.value
+      ? " · 已帶入模擬進價 " + plain(simulated.unit_price) + " 元／" + labels[simulated.basis] + "（可改）" : "";
     const reference = sale && sale.basis === select.value
-      ? " · 參考售價 " + Number(sale.unit_price) + " 元／" + labels[sale.basis] + "（採購價請照實填）" : "";
-    get("accPurchaseEstimate").textContent = "採購預估 " + (amount === null ? "待確認" : money(amount)) + reference;
+      ? " · 參考售價 " + plain(sale.unit_price) + " 元／" + labels[sale.basis] : "";
+    get("accPurchaseEstimate").textContent = "採購預估 " + (amount === null ? "待確認" : money(amount)) + auto + reference;
   }
 
   // 依標籤上印的供應商編號帶入；使用者自己選過別家就不蓋掉。
@@ -228,11 +259,20 @@ const accounting = (() => {
     if (message.hidden) return "";
     const lock=state.locked["ORD-"+order.id];
     const lookup=new Map((lock?.lines??[]).map(line=>[Number(line.line_no),line]));
-    if (lookup.size!==order.lines.length || order.lines.some(line=>lookup.get(line.line_no)?.sku_id!==line.sku)) {
-      const link=element("a","回已預留清單補確認");
+    let pending=false;
+    if (!lock) {
+      // 舊預留單沒有價格快照：出貨時後端依價目表自動鎖定（accountingEnsureDefaultPrices）。
+      if (order.lines.some(line=>!state.prices[line.sku])) {
+        message.replaceChildren("有品項沒有價目表價格，請先到「商品價目」補上。");
+        return "有品項沒有價目表價格。";
+      }
+      order.lines.forEach(line=>lookup.set(line.line_no,{...state.prices[line.sku],sku_id:line.sku}));
+      pending=true;
+    } else if (lookup.size!==order.lines.length || order.lines.some(line=>lookup.get(line.line_no)?.sku_id!==line.sku)) {
+      const link=element("a","回已預留清單重新確認");
       link.href="#reserved-orders";
-      message.replaceChildren("尚未鎖定完整售價。",link);
-      return "請先補確認並鎖定整單售價。";
+      message.replaceChildren("訂單在鎖價後有變動。",link);
+      return "請先重新確認整單售價。";
     }
     const rows=element("ul");
     let total=0n;
@@ -246,9 +286,10 @@ const accounting = (() => {
       if(amount===null)complete=false;
       else total+=amount;
       rows.append(element("li",display(line.sku)+" · 實出 "+(billed || "—")+" "+labels[price.basis]+
-        " × "+price.unit_price+" 元 · "+(amount===null?"待確認":money(amount))));
+        " × "+plain(price.unit_price)+" 元 · "+(amount===null?"待確認":money(amount))));
     }
-    message.replaceChildren(element("strong","鎖定價格版本 "+lock.revision+" · 整單出貨金額 "+(complete?money(total):"待確認")),rows);
+    message.replaceChildren(element("strong",(pending?"價目表售價（出貨時自動鎖定）":"鎖定價格版本 "+lock.revision)+
+      " · 整單出貨金額 "+(complete?money(total):"待確認")),rows);
     return "";
   }
 

@@ -207,32 +207,78 @@ function accountingLatest(PDO $db, string $orderId): array|false
     return $q->fetch();
 }
 
+/** 價格確認人沒填時記這個（2026-12-20 yy：售價一律先用價目表，不用每張單手動確認）。 */
+const ACCOUNTING_DEFAULT_OPERATOR = '價目表預設';
+
+/**
+ * 交易售價：預設全部用價目表（acc_product_prices 生效價），確認人／原因都可以不填。
+ * - $input 為 null（或沒有 lines）時整單直接套價目表價。
+ * - 某行沒帶單價、或前端行數對不上時，該行用價目表價（先依位置、再依 SKU 對應）。
+ * - 只有「改價」（和價目表、也和前一版已確認價不同）才要求填原因；其餘補確認／重新確認自動記原因。
+ * - 確認人沒填記「價目表預設」。
+ */
 function accountingLockPrices(PDO $db, string $orderId, mixed $input, bool $newReservation = false, bool $legacy = false): void
 {
     accountingTransaction($db);
-    if (!is_array($input) || !is_array($input['lines'] ?? null) || !array_is_list($input['lines'])
-        || !is_int($input['expected_revision'] ?? null) || $input['expected_revision'] < 0) {
-        throw new DomainException('請先人工確認每筆價格與計價單位。');
+    if ($input === null || (is_array($input) && !isset($input['lines']))) {
+        $input = ['lines' => []] + (is_array($input) ? $input : []);
+    }
+    if (!is_array($input) || !is_array($input['lines']) || !array_is_list($input['lines'])
+        || (isset($input['expected_revision']) && (!is_int($input['expected_revision']) || $input['expected_revision'] < 0))) {
+        throw new DomainException('交易售價資料格式錯誤，請重新讀取後再試。');
     }
     $order = accountingOrder($db,$orderId);
-    if ($order['status'] !== 'reserved' || count($order['lines']) !== count($input['lines'])) {
-        throw new DomainException('訂單狀態或品項已變更，請重新核對價格。');
+    if ($order['status'] !== 'reserved') {
+        throw new DomainException('訂單狀態已變更，請重新核對價格。');
     }
     $prior = accountingLatest($db,$orderId);
-    $operator = accountingText($input['operator'] ?? null,80,'價格確認人');
+    $priorLines = [];
+    if ($prior) {
+        $q = $db->prepare('SELECT sku_id,basis,unit_price FROM acc_order_price_lines WHERE price_set_id=?');
+        $q->execute([$prior['price_set_id']]);
+        foreach ($q->fetchAll() as $old) $priorLines[$old['sku_id']] ??= $old;
+    }
+    $operator = accountingText($input['operator'] ?? null,80,'價格確認人',false);
+    if ($operator === '') $operator = ACCOUNTING_DEFAULT_OPERATOR;
     $reason = accountingText($input['reason'] ?? null,500,'價格變更原因',false);
     $defaults = accountingPrices($db);
+    $given = $input['lines'];
+    $used = [];
     $rows = [];
     $edited = false;
+    $stale = false;
+    $changedFromPrior = false;
     foreach ($order['lines'] as $i => $line) {
-        $candidate = $input['lines'][$i];
-        if (!is_array($candidate) || ($candidate['sku_id'] ?? null) !== $line['sku_id']) {
-            throw new DomainException('商品明細已變動，請重新預覽價格。');
-        }
         $default = $defaults[$line['sku_id']] ?? null;
-        if (!$default) throw new DomainException('商品缺少有效預設售價，請先補充價目。');
-        $row = accountingLine($db,$line,$candidate['basis'] ?? null,$candidate['unit_price'] ?? null);
-        $edited = $edited || $row['basis'] !== $default['basis'] || $row['unit_price'] !== $default['unit_price'];
+        if (!$default) throw new DomainException('商品缺少有效預設售價，請先到「商品價目」補上價目表價格。');
+        $candidate = null;
+        if (is_array($given[$i] ?? null) && ($given[$i]['sku_id'] ?? null) === $line['sku_id'] && !isset($used[$i])) {
+            $candidate = $given[$i];
+            $used[$i] = true;
+        } else {
+            foreach ($given as $j => $other) {
+                if (!isset($used[$j]) && is_array($other) && ($other['sku_id'] ?? null) === $line['sku_id']) {
+                    $candidate = $other;
+                    $used[$j] = true;
+                    break;
+                }
+            }
+        }
+        $price = is_array($candidate) && is_string($candidate['unit_price'] ?? null) && trim($candidate['unit_price']) !== ''
+            ? trim($candidate['unit_price']) : $default['unit_price'];
+        $basis = is_array($candidate) && in_array($candidate['basis'] ?? null, accountingBases($line), true)
+            ? $candidate['basis'] : $default['basis'];
+        $row = accountingLine($db,$line,$basis,$price);
+        $old = $priorLines[$line['sku_id']] ?? null;
+        $isDefault = $row['basis'] === $default['basis'] && $row['unit_price'] === $default['unit_price'];
+        $isPrior = $old && $row['basis'] === $old['basis'] && $row['unit_price'] === $old['unit_price'];
+        $edited = $edited || (!$isDefault && !$isPrior);
+        $changedFromPrior = $changedFromPrior || ($prior && !$isPrior);
+        // 前端拿的是舊版價目、又改了價：請重新讀取（照新價目表就不擋）。
+        if (is_array($candidate) && isset($candidate['default_price_id'])
+            && (string)$candidate['default_price_id'] !== (string)$default['price_id'] && !$isDefault && !$isPrior) {
+            $stale = true;
+        }
         $rows[] = $row + ['default_price_id' => $default['price_id']];
     }
     $signature = accountingDigest(array_map(static fn(array $row): array => [$row['sku_id'],$row['basis'],$row['unit_price']],$rows));
@@ -241,16 +287,17 @@ function accountingLockPrices(PDO $db, string $orderId, mixed $input, bool $newR
         return;
     }
     $revision = (int)($prior['revision_no'] ?? 0);
-    if ($input['expected_revision'] !== $revision) {
+    if (isset($input['expected_revision']) && $input['expected_revision'] !== $revision && ($edited || $changedFromPrior)) {
         throw new DomainException('交易價格已有新版本，請先重新讀取。');
     }
-    foreach ($input['lines'] as $i => $candidate) {
-        if ((string)($candidate['default_price_id'] ?? '') !== (string)$rows[$i]['default_price_id']) {
-            throw new DomainException('預設售價已更新，請重新讀取後確認。');
-        }
+    if ($stale) {
+        throw new DomainException('價目表售價已更新，請重新讀取後確認。');
     }
-    if (($edited || $prior || $legacy) && $reason === '') {
-        throw new DomainException('請填寫調價、重新確認或補確認的原因。');
+    if ($edited && $reason === '') {
+        throw new DomainException('單價和價目表不同：請填寫調價原因（照價目表就不用填）。');
+    }
+    if ($reason === '' && ($prior || $legacy)) {
+        $reason = $prior && !$legacy ? '依價目表／前次確認價格重新確認（未改價）' : '依價目表預設價格補確認（未改價）';
     }
     $db->prepare('INSERT INTO acc_order_price_sets
         (order_id,revision_no,customer_id,order_signature,price_signature,operator_label,change_reason,is_simulated)
@@ -264,6 +311,71 @@ function accountingLockPrices(PDO $db, string $orderId, mixed $input, bool $newR
         $insert->execute([$id,$row['line_no'],$row['sku_id'],$row['specification'],$row['default_price_id'],
             $row['basis'],$row['unit_price'],$row['billed_quantity'],$row['amount']]);
     }
+}
+
+/** 沒有價格快照的已預留訂單：依價目表鎖定（確認人 $operator）。已有快照不動。回傳是否新鎖。 */
+function accountingEnsureDefaultPrices(PDO $db, string $orderId, string $operator, string $reason): bool
+{
+    if (accountingLatest($db,$orderId)) return false;
+    accountingLockPrices($db,$orderId,['operator'=>$operator,'reason'=>$reason,'lines'=>[]],false,true);
+    return true;
+}
+
+/**
+ * 批次補鎖：所有已預留、還沒有價格快照的訂單依價目表鎖價（cli/backfill-default-prices.php）。
+ * 已出貨的舊單不補（組員 05bf510 設計：歷史舊單只在帳務總覽「歷史展示交易」試算，不計入應收）。
+ */
+function accountingBackfillDefaultPrices(PDO $db, bool $apply): array
+{
+    accountingTransaction($db);
+    $orders = $db->query("SELECT o.order_id,o.order_no,o.customer_id,c.display_name AS customer_name,o.delivery_date
+        FROM orders o LEFT JOIN customers c USING(customer_id)
+        WHERE o.status='reserved' AND NOT EXISTS (SELECT 1 FROM acc_order_price_sets s WHERE s.order_id=o.order_id)
+        ORDER BY o.delivery_date,o.order_id" . ($apply ? ' FOR UPDATE' : ''))->fetchAll();
+    $defaults = accountingPrices($db);
+    $result = ['mode'=>$apply ? 'apply' : 'dry-run','orders'=>[],'total'=>'0.00','skipped'=>[]];
+    $cents = 0;
+    foreach ($orders as $order) {
+        try {
+            $detail = accountingOrder($db,$order['order_id']);
+            $lines = [];
+            $sum = 0;
+            foreach ($detail['lines'] as $line) {
+                $default = $defaults[$line['sku_id']] ?? null;
+                if (!$default) throw new DomainException('商品 '.$line['sku_id'].' 沒有價目表價格');
+                $row = accountingLine($db,$line,$default['basis'],$default['unit_price']);
+                $lines[] = ['sku_id'=>$row['sku_id'],'basis'=>$row['basis'],'unit_price'=>$row['unit_price'],
+                    'billed_quantity'=>$row['billed_quantity'],'amount'=>$row['amount']];
+                $sum += (int)round((float)$row['amount'] * 100);
+            }
+            if ($apply) {
+                accountingEnsureDefaultPrices($db,$order['order_id'],ACCOUNTING_DEFAULT_OPERATOR.'（批次補登）',
+                    '依價目表預設價格批次補登（未改價）');
+            }
+            $cents += $sum;
+            $result['orders'][] = ['order_id'=>$order['order_id'],'order_no'=>$order['order_no'] ?? null,
+                'customer'=>accountingPartyName($order['customer_name']),'delivery_date'=>$order['delivery_date'],
+                'amount'=>number_format($sum / 100,2,'.',''),'lines'=>$lines];
+        } catch (DomainException $e) {
+            $result['skipped'][] = ['order_id'=>$order['order_id'],'reason'=>$e->getMessage()];
+        }
+    }
+    $result['total'] = number_format($cents / 100,2,'.','');
+    $result['shipped_without_snapshot'] = (int)$db->query("SELECT COUNT(*) FROM orders o WHERE o.status='shipped'
+        AND NOT EXISTS (SELECT 1 FROM acc_order_price_sets s WHERE s.order_id=o.order_id)")->fetchColumn();
+    $result['shipped_with_shipment_unposted'] = (int)$db->query("SELECT COUNT(*) FROM shipments sh
+        WHERE NOT EXISTS (SELECT 1 FROM acc_documents d WHERE d.shipment_order_id=sh.order_id)")->fetchColumn();
+    return $result;
+}
+
+/** 模擬進價（migrations/019 product_purchase_prices）；表不存在回空陣列。 */
+function accountingPurchasePrices(PDO $db): array
+{
+    $exists = $db->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()
+        AND table_name='product_purchase_prices'")->fetchColumn();
+    if (!(int)$exists) return [];
+    return array_column($db->query('SELECT sku_id,basis,unit_price,source_note FROM product_purchase_prices')->fetchAll(),
+        null,'sku_id');
 }
 
 function accountingTaipeiDate(string|int $epoch): string
@@ -322,6 +434,7 @@ function accountingPostShipment(PDO $db, string $orderId, array $input): void
     $order = accountingOrder($db,$orderId);
     $snapshot = accountingLatest($db,$orderId);
     if (!$snapshot || !hash_equals($snapshot['order_signature'],$order['signature'])) {
+        // 出貨前沒有價格快照（舊預留單）：api.php postShipment 已先依價目表自動鎖定；走到這裡代表訂單在鎖價後被改過。
         throw new DomainException('出貨前請回訂單覆核補確認並鎖定售價。');
     }
     $query=$db->prepare('SELECT sl.line_no,sl.sku_id,sl.quantity,sl.quantity_kg,
@@ -361,7 +474,8 @@ function accountingState(PDO $db): array
         $locked[$row['order_id']]['lines'][] = $row;
     }
     return [
-        'prices' => accountingPrices($db), 'locked' => $locked,
+        'prices' => accountingPrices($db), 'locked' => $locked, 'purchase_prices' => accountingPurchasePrices($db),
+        'default_operator' => ACCOUNTING_DEFAULT_OPERATOR,
         'suppliers' => accountingPartyRows($db->query('SELECT supplier_id,display_name FROM acc_suppliers WHERE active=TRUE ORDER BY supplier_id')->fetchAll(), 'display_name'),
     ];
 }

@@ -412,6 +412,9 @@ function postShipment(PDO $db, string $orderId, array $input): void {
     }
     if ($byLine) throw new DomainException('出貨明細和訂單品項對不上，請重新讀取後再試。');
     [, $operator, $mime, $photo] = evidence(['lot' => $shipped[0]['lot']] + $input);
+    // 舊預留單沒有價格快照：出貨時依價目表自動鎖定（已有快照不動）。
+    if ($accounting) accountingEnsureDefaultPrices($db, $orderId, ACCOUNTING_DEFAULT_OPERATOR . '（出貨自動）',
+        '出貨時尚無價格快照，依價目表預設價格鎖定（未改價）');
     $first = $shipped[0];
     // shipments 的品項欄位記第 1 項（舊版畫面相容），完整明細在 shipment_lines。
     $db->prepare("INSERT INTO shipments

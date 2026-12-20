@@ -88,5 +88,8 @@ docker exec "$tag-app" php /tests/virtual-addresses.php
 # 進貨入庫用的虛構供應商（migrations/018，帳務表不存在時不動作、不覆蓋、可重跑；範例標籤 SUP-01 都存在）
 docker exec "$tag-app" php /tests/demo-suppliers.php
 
+# 交易售價預設用價目表、批次補鎖、出貨前自動鎖、模擬進價（migrations/019）；測試內暫時套帳務表，結束移除
+docker exec "$tag-app" php /tests/default-pricing.php
+
 # 訂單編號全部改成 客戶代碼-接單日-流水號：預覽、執行、依建立時間、舊號查詢、可重跑（放最後，會重編全部訂單）
 docker exec "$tag-app" php /tests/order-renumber.php
