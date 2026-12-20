@@ -35,7 +35,7 @@ if ($path === '/v2/bot/message/reply' && $_SERVER['REQUEST_METHOD'] === 'POST') 
     $body = json_decode((string)file_get_contents('php://input'), true);
     $token = $body['replyToken'] ?? null;
     file_put_contents('/tmp/line-reply-calls.log', json_encode(['token' => $token,
-        'text' => $body['messages'][0]['text'] ?? null], JSON_UNESCAPED_UNICODE) . "
+        'text' => $body['messages'][0]['text'] ?? null, 'messages' => $body['messages'] ?? []], JSON_UNESCAPED_UNICODE) . "
 ", FILE_APPEND);
     header('Content-Type: application/json');
     if ($token === 'reply-fail') { http_response_code(400); echo '{"message":"Invalid reply token"}'; exit; }

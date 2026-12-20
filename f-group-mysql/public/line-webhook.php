@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/workbench-bootstrap.php';
 require_once dirname(__DIR__) . '/lib/order-notify.php';
 require_once dirname(__DIR__) . '/lib/order-drafts.php';
+require_once dirname(__DIR__) . '/lib/line-price-list.php';
 
 header('Cache-Control: no-store');
 header('Content-Type: application/json; charset=utf-8');
@@ -47,6 +48,8 @@ $linkEvents = [];
 // LINE 好友名稱：sender_code => userId（只在記憶體，用來抓顯示名稱，不存 userId）
 $profileUsers = [];
 $orderReplyTokens = [];
+// 要價目表的訊息（圖文選單「價目表」）：回價目表圖片（lib/line-price-list.php）。訊息照常收件（接單待辦會自動過濾）。
+$priceListReplies = [];
 $taipei = new DateTimeZone('Asia/Taipei');
 foreach ($payload['events'] as $event) {
     if (($event['source']['type'] ?? null) !== 'user') continue;
@@ -112,6 +115,13 @@ foreach ($payload['events'] as $event) {
     if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id)) continue;
     $source = 'SRC-LINE-' . substr(hash('sha256', $id), 0, 26);
     $messages[] = [$id, $source, $sender, $text, $receivedAt, $unsentAt];
+    if ($text !== null && linePriceListRequest($text)) {
+        // LINE 重送的事件不再回（replyToken 多半已失效，也避免重複）；不交給綁定／訂購回覆，免得同一個 replyToken 被用兩次。
+        if (is_string($event['replyToken'] ?? null) && empty($event['deliveryContext']['isRedelivery'])) {
+            $priceListReplies[] = [$event['replyToken'], linePriceListMessages()];
+        }
+        continue;
+    }
     if ($text !== null && is_string($event['replyToken'] ?? null)) $orderReplyTokens[$source] = $event['replyToken'];
     if ($text !== null && $sender !== null) $linkEvents[] = ['type' => 'text', 'sender' => $sender,
         'reply_token' => is_string($event['replyToken'] ?? null) ? $event['replyToken'] : null,
@@ -254,6 +264,10 @@ try {
     http_response_code(503);
     $replies = [];
 }
+// 價目表圖片不依賴資料庫：收件失敗（LINE 會重送）也照回，重送的那次不會再回。
+foreach ($priceListReplies as [$replyToken, $priceMessages]) {
+    if ($priceMessages) $replies[] = [$replyToken, $priceMessages];
+}
 // 綁定對話的回覆（replyToken 一次有效）：資料寫完才送，失敗只記 log，不影響回給 LINE 的狀態碼。
 if ($replies || $profileUsers) {
     if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
@@ -261,7 +275,7 @@ if ($replies || $profileUsers) {
 if ($replies) {
     foreach ($replies as [$replyToken, $replyText]) {
         try {
-            lineReply($replyToken, $replyText);
+            is_array($replyText) ? lineReplyMessages($replyToken, $replyText) : lineReply($replyToken, $replyText);
         } catch (Throwable $e) {
             error_log('LINE reply failed: ' . $e->getMessage());
         }

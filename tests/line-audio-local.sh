@@ -71,6 +71,8 @@ docker exec "$tag-app" php /tests/inbox-filter.php
 docker run --rm -v "$root:/w:ro" -w /w "$image" php tests/voice-order-fields.php
 # 品名有多種規格、訊息沒寫規格（小徑焗飯 高麗菜5箱→改4箱）：帶候選規格、不猜；補規格後定下
 docker run --rm -v "$root:/w:ro" -w /w "$image" php tests/spec-candidates.php
+# 圖文選單「價目表」：reply 價目表圖片＋說明（假 LINE）
+docker exec "$tag-app" php /tests/line-price-list.php
 # 群發邀請既有好友綁定客戶：broadcast、10 分鐘防重複、錯誤翻譯、7 天內精準店名綁定
 docker exec "$tag-app" php /tests/line-broadcast.php
 

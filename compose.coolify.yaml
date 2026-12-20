@@ -20,6 +20,8 @@ services:
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       # 加好友綁定客戶時用 LINE reply API 回覆（lib/line-customer.php）；沒設定就只記等待狀態、不回覆
       OO_FARM_LINE_CHANNEL_ACCESS_TOKEN: ${OO_FARM_LINE_CHANNEL_ACCESS_TOKEN:-}
+      # LINE 回價目表圖片用的公開 https 網址（lib/line-price-list.php）
+      OO_FARM_PUBLIC_BASE_URL: ${OO_FARM_PUBLIC_BASE_URL:-https://line-bot.nycu.site}
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-}
       OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}
       OO_FARM_STT_MODEL: ${OO_FARM_STT_MODEL:-}

@@ -28,7 +28,8 @@ $db=connectFarmDatabase();
 @unlink('/tmp/order-push.log');
 $order=notifyWebhook('notify-order','我要2箱6kg的菠菜和1袋1kg玉米筍');
 notifyWebhook('notify-order','我要2箱6kg的菠菜和1袋1kg玉米筍');
-foreach (['菜單','測試','查詢訂單','服務店面','你好'] as $i=>$text) notifyWebhook('notify-no-'.$i,$text);
+// 「菜單」「價目表」改回價目表圖片（tests/line-price-list.php），這裡只測其他非訂購訊息
+foreach (['訂購須知','測試','查詢訂單','服務店面','你好'] as $i=>$text) notifyWebhook('notify-no-'.$i,$text);
 checkNotify((int)$db->query("SELECT COUNT(*) FROM line_order_acknowledgements WHERE source_id='$order'")->fetchColumn()===1,'訂購回覆事件去重');
 $replies=file_get_contents('/tmp/line-reply-calls.log');
 checkNotify(substr_count($replies,'notify-notify-order')===1,'實際訂購回覆只發一次');

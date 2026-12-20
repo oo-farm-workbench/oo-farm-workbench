@@ -95,7 +95,8 @@ p2(str_contains($replyB, '已合併您剛才的 2 則訊息') && str_contains($r
 $c = p2Say($user, 'p2-c', '高麗菜5公斤裝改3箱', 3);
 $d = p2Say($user, 'p2-d', '交期12/26，送貨地址：新竹市北區測試路 9 號', 2);
 $menu = p2Say($user, 'p2-menu', '菜單', 2);
-p2(!p2Replies('p2-menu'), '選單字樣不回覆、不併入');
+// 「菜單」只回價目表圖片（tests/line-price-list.php；第一則是圖片，沒有文字），不回訂購確認
+p2(p2Replies('p2-menu') === [null], '選單字樣只回價目表、不回訂購確認、不併入');
 [, $state] = p2Api();
 $card = p2Card($state, $a);
 $qty = $card ? array_column(array_map(fn($l) => [$l['sku_id'], (float)$l['quantity']], $card['lines']), 1, 0) : [];

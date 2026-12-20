@@ -243,14 +243,19 @@ function lineCustomerWebhook(PDO $db, array $events): array {
  * 測試可用 OO_FARM_LINE_API 指到假 LINE（預設 https://api.line.me）。
  */
 function lineReply(?string $replyToken, string $text): bool {
+    return lineReplyMessages($replyToken, [['type' => 'text', 'text' => $text]]);
+}
+
+/** reply 任意 LINE 訊息物件（最多 5 則，例如價目表圖片＋說明文字）。 */
+function lineReplyMessages(?string $replyToken, array $messages): bool {
     $token = getenv('OO_FARM_LINE_CHANNEL_ACCESS_TOKEN');
     if (!$token) {
         error_log('LINE reply skipped: OO_FARM_LINE_CHANNEL_ACCESS_TOKEN 未設定');
         return false;
     }
-    if (!$replyToken) return false;
+    if (!$replyToken || !$messages) return false;
     $base = rtrim(getenv('OO_FARM_LINE_API') ?: 'https://api.line.me', '/');
-    $body = json_encode(['replyToken' => $replyToken, 'messages' => [['type' => 'text', 'text' => $text]]],
+    $body = json_encode(['replyToken' => $replyToken, 'messages' => array_slice(array_values($messages), 0, 5)],
         JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     $curl = curl_init($base . '/v2/bot/message/reply');
     curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true,
