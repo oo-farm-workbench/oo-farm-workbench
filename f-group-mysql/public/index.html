@@ -9,9 +9,9 @@
 .scanner{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 16px;background:#f7faf6}.scanner summary{cursor:pointer;color:var(--green);font-weight:650}.scanner video{display:block;width:100%;max-height:260px;background:#122d24;border-radius:8px;margin-top:12px}.scanner input[type=file]{padding:5px}.scanner .fields{margin-top:10px;grid-template-columns:1fr 1fr}.scanner .actions{margin:10px 0}.scanner .caption{margin:7px 0 0}@media(max-width:460px){.scanner .fields{grid-template-columns:1fr}}
 </style>
 <script>try{if(localStorage.getItem("oofarm.sidebar")==="collapsed")document.documentElement.classList.add("sb-collapsed")}catch(e){}</script>
-<link rel="stylesheet" href="farm.css?v=noweight-1">
+<link rel="stylesheet" href="farm.css?v=price-list-1">
 <link rel="stylesheet" href="sidebar.css?v=phase2-1">
-<script src="sidebar.js?v=nophone-1" defer></script>
+<script src="sidebar.js?v=price-list-1" defer></script>
 <script src="seed.js" defer></script><script src="app.js?v=nophone-1" defer></script><script src="accounting.js?v=acc-6b-empty-item" defer></script><script src="accounting-dashboard.js?v=acc-7" defer></script><script src="daily-brief.js?v=nophone-1" defer></script><script src="line-links.js?v=inbox-filter-1" defer></script><script src="vendor/zxing.min.js" defer></script><script src="scanner.js?v=inventory-receiving-6" defer></script><script src="shipping.js?v=phase2-1" defer></script><script src="receiving.js?v=acc-6b-operator-select-1" defer></script>
 <script src="fax-review.js?v=noweight-1" defer></script>
 <script src="fax.js?v=fax-names-2" defer></script>
@@ -271,6 +271,11 @@
 <h3>明細（客戶 × 品項）</h3><div class="table-wrap"><table class="sales-table"><thead><tr><th>客戶</th><th>品項</th><th>數量</th><th>公斤</th><th>金額</th><th>訂單</th><th>備註</th></tr></thead><tbody id="salesRows"></tbody></table></div><p id="salesEmpty" class="caption" hidden>這個月份沒有銷售資料。</p></div>
 </section>
 <section class="page" data-page="accounting" hidden>
+<div id="productPriceList" class="card stock price-list-poster" hidden>
+  <a href="product-price-list.jpg" target="_blank" rel="noopener" aria-label="開啟蔬果價目表原圖">
+    <img src="product-price-list.jpg" width="906" height="1280" loading="lazy" alt="邪惡水果農產公司蔬果供貨菜單，列有 48 項蔬果的包裝與新台幣示範價。">
+  </a>
+</div>
 <p class="list-empty caption" id="accountingEmpty">帳務模組未啟用（伺服器未開 OO_FARM_ACCOUNTING_ENABLED）。</p>
 <section class="card stock acc-workspace" id="accountingLedger" hidden>
 <div class="acc-header"><div><h2><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M12 8h5M12 12h5M12 16h3"/></svg>帳務管理</h2><p class="caption">模擬資料 · 新台幣（TWD） · 操作與核准名稱為自填，未經身分驗證</p></div></div>
@@ -311,8 +316,10 @@
 <section id="accReceivable" role="tabpanel" aria-labelledby="accTabReceivable" tabindex="0" hidden><div class="acc-controls"><label>名稱或代碼搜尋<input type="search" id="accReceivableSearch"></label><label>付款狀態<select id="accReceivableStatus"><option value="">全部</option><option value="unpaid">未付款</option><option value="partial">部分付款</option><option value="settled">已結清</option></select></label><label>對象<select id="accReceivableParty"></select></label><label>交易起始日<input type="date" id="accReceivableFrom"></label><label>交易結束日<input type="date" id="accReceivableTo"></label><button type="button" id="accReceivableExport" class="btn quiet" disabled>匯出帳款 CSV</button><button type="button" id="accReceivableExportPayments" class="btn quiet" disabled>匯出收付與沖回 CSV</button></div><p class="caption">課堂模擬營運對帳。操作及核准人為自填名稱，尚無身分驗證。補登會依交易日期重算該月對帳。</p><p role="status" id="accReceivableMessage"></p><div id="accReceivableRows"></div></section>
 <section id="accPayable" role="tabpanel" aria-labelledby="accTabPayable" tabindex="0" hidden><div class="acc-controls"><label>名稱或代碼搜尋<input type="search" id="accPayableSearch"></label><label>付款狀態<select id="accPayableStatus"><option value="">全部</option><option value="unpaid">未付款</option><option value="partial">部分付款</option><option value="settled">已結清</option></select></label><label>對象<select id="accPayableParty"></select></label><label>交易起始日<input type="date" id="accPayableFrom"></label><label>交易結束日<input type="date" id="accPayableTo"></label><button type="button" id="accPayableExport" class="btn quiet" disabled>匯出帳款 CSV</button><button type="button" id="accPayableExportPayments" class="btn quiet" disabled>匯出收付與沖回 CSV</button></div><p class="caption">課堂模擬營運對帳。操作及核准人為自填名稱，尚無身分驗證。補登會依交易日期重算該月對帳。</p><p role="status" id="accPayableMessage"></p><div id="accPayableRows"></div></section>
 <section id="accPrices" role="tabpanel" aria-labelledby="accTabPrices" tabindex="0" hidden>
+<details class="acc-chart-table"><summary>管理售價與匯出 CSV</summary>
 <div class="acc-controls"><label>商品名稱或 SKU<input id="accSearch" type="search"></label><label>商品類別<select id="accCategory"><option value="">全部類別</option></select></label><span id="accPriceCount" role="status"></span><button type="button" id="accExportPrices" class="btn quiet">匯出篩選價目 CSV</button><button type="button" id="accExportAllPrices" class="btn quiet">匯出全部價目 CSV</button><span id="accPriceExportStatus" role="status"></span></div>
 <div class="table-wrap"><table class="acc-table"><thead><tr><th>SKU</th><th>商品</th><th>包裝規格</th><th>計價單位</th><th>有效售價</th><th>生效時間（台北）</th><th>版本</th><th>操作</th></tr></thead><tbody id="accPriceRows"></tbody></table></div>
+</details>
 </section>
 <section id="accMonthly" role="tabpanel" aria-labelledby="accTabMonthly" tabindex="0" hidden><div class="acc-controls"><label>類別<select id="accMonthlyKind"><option value="receivable">客戶</option><option value="payable">供應商</option></select></label><label>月份<input type="month" id="accMonthlyMonth"></label><label>對象<select id="accMonthlyParty"></select></label><button type="button" id="accExportStatement" class="btn quiet" disabled>匯出月結 CSV</button><a id="accPrintStatement" class="btn quiet" target="_blank" rel="noopener" hidden>列印對帳單</a></div><p class="caption">課堂模擬營運對帳。操作及核准人為自填名稱，尚無身分驗證。補登會依交易日期重算該月對帳。</p><p role="status" id="accMonthlyMessage"></p><div id="accMonthlyRows"></div></section>
 <dialog class="acc-dialog" id="accReverseDialog"><form><h3 id="accReverseTitle"></h3><p>模擬主管核准，姓名未經身分驗證。</p><div class="acc-controls"><label>操作人<input required name="operator"></label><label>模擬核准人<input required name="approver"></label><label>原因<input required name="reason"></label></div><button class="btn">確認整筆沖回</button> <button type="button" id="accReverseClose">關閉</button><p role="status" id="accReverseStatus"></p></form></dialog>

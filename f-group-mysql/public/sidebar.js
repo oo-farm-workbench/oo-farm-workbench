@@ -12,6 +12,8 @@
   const toggle = byId("sidebarToggle");
   const collapseButton = byId("sidebarCollapse");
   const backdrop = byId("sidebarBackdrop");
+  const ledger = byId("accountingLedger");
+  const priceList = byId("productPriceList");
   const narrow = window.matchMedia("(max-width: 1023px)");
   const links = [...nav.querySelectorAll("a[data-route]")];
   const groups = [...nav.querySelectorAll(".side-group")];
@@ -49,6 +51,8 @@
 
   function labelOf(link) { return link?.querySelector(".side-label")?.textContent.trim() ?? ""; }
   function setActive(route) {
+    priceList.hidden = route !== "acc-prices";
+    syncAccountingEmpty();
     for (const link of links) {
       if (link.dataset.route === route) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -197,18 +201,26 @@
   document.querySelectorAll(".page-box-fax > summary").forEach(summary =>
     summary.addEventListener("click", event => event.preventDefault()));
 
-  // 帳務：分頁切換時同步網址與選單；模組沒開時隱藏帳務群組
-  const ledger = byId("accountingLedger");
+  // 帳務：分頁切換時同步網址與選單。
   const accountingGroup = nav.querySelector('[data-group="accounting"]');
-  // 帳務模組沒開時只隱藏帳本相關項目；收款資訊、月銷售不需要帳務模組，一直顯示
+  // 商品價目、收款資訊和月銷售可獨立於帳務模組瀏覽。
+  function syncAccountingEmpty() {
+    byId("accountingEmpty").hidden = !ledger.hidden || !priceList.hidden;
+  }
   function syncAccounting() {
     for (const route of Object.keys(ACC_TABS)) {
+      if (route === "acc-prices") continue;
       const link = linkFor(route);
       if (link) link.hidden = ledger.hidden;
     }
-    byId("accountingEmpty").hidden = !ledger.hidden;
+    syncAccountingEmpty();
   }
-  new MutationObserver(syncAccounting).observe(ledger, {attributes: true, attributeFilter: ["hidden"]});
+  new MutationObserver(() => {
+    syncAccounting();
+    if (ledger.hidden || current !== "accounting") return;
+    const tab = byId(ACC_TABS[resolve(location.hash).route]);
+    if (tab && tab.getAttribute("aria-selected") !== "true") tab.click();
+  }).observe(ledger, {attributes: true, attributeFilter: ["hidden"]});
   syncAccounting();
   new MutationObserver(() => {
     if (current !== "accounting") return;

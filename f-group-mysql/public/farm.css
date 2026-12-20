@@ -689,6 +689,7 @@
 #accountingLedger .acc-bars span + span { background:#ae793b; }
 #accountingLedger .acc-chart-note { margin:.4rem 0 .2rem; font-size:.85rem; color:#415042; }
 .acc-chart-table { margin:.55rem 0 1rem; }
+.price-list-poster img { display: block; width: 100%; max-width: 906px; height: auto; margin-inline: auto; }
 .acc-dialog { width:min(45rem,calc(100% - 1.5rem)); max-height:86vh; overflow:auto; border:1px solid var(--acc-line); border-radius:12px; background:#fcfcf4; padding:1.2rem; color:#253527; }
 .acc-dialog::backdrop { background:#1b3226aa; }
 .acc-dialog h3 { margin-top:0; }
