@@ -47,7 +47,7 @@ function renderReceiptLabelChoices() {
         const response = await fetch("receipt-labels.php?file=" + encodeURIComponent(entry.name));
         if (!response.ok) throw new Error("Label unavailable");
         return response.blob();
-      });
+      }, entry.supplier);
     });
     item.append(button);
     return item;
@@ -73,7 +73,7 @@ get("receiptChooseFile").addEventListener("click", async () => {
       const sku = samplesByFile.get(name);
       const product = products.get(sku);
       const title = product ? display(sku) : name;
-      return {name, title, selected:sku === receiptSku.value, search:[title, name, product?.barcode].join(" ").toLocaleLowerCase()};
+      return {name, title, supplier:shippingSamples[sku]?.supplier, selected:sku === receiptSku.value, search:[title, name, product?.barcode].join(" ").toLocaleLowerCase()};
     }).sort((a, b) => Number(b.selected) - Number(a.selected) || a.title.localeCompare(b.title, "zh-Hant"));
     receiptLabelSearch.disabled = false;
     renderReceiptLabelChoices();
@@ -117,8 +117,9 @@ function validateReceipt() {
   }
   get("receiptScanned").textContent = status;
   get("receiptScanned").classList.toggle("error", !!receiptEvidence && !ready);
-  get("receiptSubmit").disabled = receiptSaving || !ready || !receiptForm.checkValidity();
-  showHint("receiptHint", receiptSaving ? "" : receiptBlocker(product, scanned, ready));
+  const blocker = receiptBlocker(product, scanned, ready);
+  get("receiptSubmit").disabled = receiptSaving || !ready || !receiptForm.checkValidity() || !!blocker;
+  showHint("receiptHint", receiptSaving ? "" : blocker);
 }
 // 說明「確認進貨並入庫」為什麼還不能按。
 function receiptBlocker(product, scanned, ready) {
@@ -134,7 +135,7 @@ function receiptBlocker(product, scanned, ready) {
   }
   if (!get("receiptOperator").value.trim()) return "還不能入庫：請選擇確認人。";
   if (!get("receiptWeight").validity.valid) return "還不能入庫：這個商品要實秤，請填實收總重量（kg）。";
-  return "";
+  return accounting.receiptBlocker();
 }
 
 document.addEventListener("farm:state", ({detail}) => {
@@ -162,7 +163,10 @@ document.addEventListener("farm:state", ({detail}) => {
   validateReceipt();
 });
 
-async function scanReceipt(loadFile) {
+// 範例標籤印的供應商編號（例如 SUP-01）：選商品或掃描範例標籤後帶入帳務的供應商欄。
+receiptSku.addEventListener("change", () => accounting.suggestSupplier(shippingSamples[receiptSku.value]?.supplier));
+
+async function scanReceipt(loadFile, supplier) {
   const version = ++receiptScanVersion;
   receiptEvidence = undefined;
   const preview = get("receiptPreview");
@@ -197,6 +201,7 @@ async function scanReceipt(loadFile) {
       // A label can be opened even when the barcode is unreadable.
     }
     receiptEvidence = {barcode, photo:url.split(",", 2)[1]};
+    if (barcode) accounting.suggestSupplier(supplier);
     preview.src = url;
     preview.hidden = false;
     validateReceipt();
@@ -220,7 +225,7 @@ get("receiptDemo").addEventListener("click", () => {
     const response = await fetch("attachments/" + sample.file);
     if (!response.ok) throw new Error("Label unavailable");
     return response.blob();
-  });
+  }, sample.supplier);
 });
 receiptForm.addEventListener("input", validateReceipt);
 receiptForm.addEventListener("submit", async event => {

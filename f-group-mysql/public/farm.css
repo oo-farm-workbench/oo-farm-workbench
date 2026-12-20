@@ -785,3 +785,4 @@ p.confirm-tag { font-size: 13px; padding: 4px 10px; border-radius: 8px; }
 .sales-totals { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: #eef4e6; font-weight: 600; }
 label.inline-check, .addr-form label.inline-check, .sales-toolbar label.inline-check { display: flex; flex-direction: row; align-items: center; gap: 8px; grid-template-columns: none; white-space: nowrap; }
 label.inline-check input[type=checkbox] { width: 18px; height: 18px; min-width: 18px; margin: 0; flex: none; }
+#accSupplierHint.error { color: #a02e23; font-weight: 650; }

@@ -288,6 +288,9 @@ function accountingPostDocument(PDO $db, array $header, array $lines): void
 
 function accountingPostReceipt(PDO $db, string $receiptId, array $input, string $digest): void
 {
+    if (!(int)$db->query('SELECT COUNT(*) FROM acc_suppliers WHERE active=TRUE')->fetchColumn()) {
+        throw new DomainException('帳務模組已開啟但尚未建立供應商，入庫必須選供應商才能產生應付帳款；請先建立供應商（migrations/018-demo-suppliers.sql）再入庫。');
+    }
     $supplier = accountingText($input['supplier_id'] ?? null,24,'供應商');
     $match = $db->prepare('SELECT 1 FROM acc_suppliers WHERE supplier_id=? AND active=TRUE');
     $match->execute([$supplier]);

@@ -175,7 +175,45 @@ const accounting = (() => {
     const weight = product?.mode === "actual_weight" ? get("receiptWeight").value
       : product && count ? (Number(count) * Number(product.factor)).toFixed(3) : "";
     const amount = cents(get("accPurchasePrice").value,select.value === "kg" ? weight : count);
-    get("accPurchaseEstimate").textContent = "採購預估 " + (amount === null ? "待確認" : money(amount));
+    // acc_product_prices 是售價（不是採購成本），只當參考顯示，不自動填進採購單價。
+    const sale = state?.prices?.[sku];
+    const reference = sale && sale.basis === select.value
+      ? " · 參考售價 " + Number(sale.unit_price) + " 元／" + labels[sale.basis] + "（採購價請照實填）" : "";
+    get("accPurchaseEstimate").textContent = "採購預估 " + (amount === null ? "待確認" : money(amount)) + reference;
+  }
+
+  // 依標籤上印的供應商編號帶入；使用者自己選過別家就不蓋掉。
+  function suggestSupplier(id) {
+    const supplier = get("accSupplier");
+    if (!state || !id || !state.suppliers.some(row => row.supplier_id === id)) return false;
+    if (supplier.value && supplier.dataset.auto !== supplier.value) return false;
+    supplier.value = id;
+    supplier.dataset.auto = id;
+    supplierHint();
+    return true;
+  }
+
+  function supplierHint() {
+    const hint = get("accSupplierHint");
+    const supplier = get("accSupplier");
+    let text = "";
+    if (state && !state.suppliers.length) {
+      text = "尚未建立供應商：帳務模組已開啟，入庫時一定要選供應商（才會產生應付帳款），所以目前無法入庫。請先建立供應商資料（migrations/018-demo-suppliers.sql）。";
+    } else if (state && supplier.value && supplier.dataset.auto === supplier.value) {
+      text = "已依標籤上的供應商編號 " + supplier.value + " 帶入，可改選。";
+    }
+    hint.textContent = text;
+    hint.hidden = !text;
+    hint.classList.toggle("error", Boolean(state && !state.suppliers.length));
+  }
+
+  // 帳務開啟時「確認進貨並入庫」為什麼不能按；沒開帳務回空字串。
+  function receiptBlocker() {
+    if (!state) return "";
+    if (!state.suppliers.length) return "還不能入庫：尚未建立供應商，帳務模組開啟時入庫必須選供應商。";
+    if (!get("accSupplier").value) return "還不能入庫：請在「採購價格」選擇供應商（標籤上印的供應商編號）。";
+    if (!get("accPurchasePrice").value.trim()) return "還不能入庫：請填實際採購單價。";
+    return "";
   }
 
   function receipt() {
@@ -227,10 +265,18 @@ const accounting = (() => {
     supplier.replaceChildren(new Option("選擇供應商",""),
       ...state.suppliers.map(row => new Option(row.display_name,row.supplier_id)));
     supplier.value = selectedSupplier;
+    if (supplier.value !== selectedSupplier) delete supplier.dataset.auto;
+    supplier.disabled = !state.suppliers.length;
+    supplierHint();
     document.dispatchEvent(new CustomEvent("accounting:state",{detail:state}));
     receiptProduct();
   }
 
-  return {fax,review,receipt,shipment,updateState,receiptProduct,
+  get("accSupplier").addEventListener("change", () => {
+    delete get("accSupplier").dataset.auto;
+    supplierHint();
+  });
+
+  return {fax,review,receipt,shipment,updateState,receiptProduct,suggestSupplier,receiptBlocker,
     pricing:() => state ? get("accountingOrderPricing").collectAccounting?.() : undefined};
 })();

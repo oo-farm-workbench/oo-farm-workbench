@@ -5,14 +5,17 @@ const shipForm = get("shipForm");
 let shipmentPhoto;
 let uploadVersion = 0;
 let shipping = false;
+// 範例標籤；supplier＝標籤上印的「供應商」編號（label-5kg、label-3kg、label-sku-017～048 印 SUP-01，其他範例標籤沒有印）。
 const shippingSamples = {
   "SKU-A": {
     "file": "label-5kg.png",
-    "lot": "LOT-A01"
+    "lot": "LOT-A01",
+    "supplier": "SUP-01"
   },
   "SKU-B": {
     "file": "label-3kg.png",
-    "lot": "LOT-B01"
+    "lot": "LOT-B01",
+    "supplier": "SUP-01"
   },
   "SKU-C": {
     "file": "label-qingjiangcai.png",
@@ -70,38 +73,38 @@ const shippingSamples = {
     "file": "label-papaya.png",
     "lot": "LOT-P01"
   },
-  "SKU-017": {file:"label-sku-017.png", lot:"LOT-017-01"},
-  "SKU-018": {file:"label-sku-018.png", lot:"LOT-018-01"},
-  "SKU-019": {file:"label-sku-019.png", lot:"LOT-019-01"},
-  "SKU-020": {file:"label-sku-020.png", lot:"LOT-020-01"},
-  "SKU-021": {file:"label-sku-021.png", lot:"LOT-021-01"},
-  "SKU-022": {file:"label-sku-022.png", lot:"LOT-022-01"},
-  "SKU-023": {file:"label-sku-023.png", lot:"LOT-023-01"},
-  "SKU-024": {file:"label-sku-024.png", lot:"LOT-024-01"},
-  "SKU-025": {file:"label-sku-025.png", lot:"LOT-025-01"},
-  "SKU-026": {file:"label-sku-026.png", lot:"LOT-026-01"},
-  "SKU-027": {file:"label-sku-027.png", lot:"LOT-027-01"},
-  "SKU-028": {file:"label-sku-028.png", lot:"LOT-028-01"},
-  "SKU-029": {file:"label-sku-029.png", lot:"LOT-029-01"},
-  "SKU-030": {file:"label-sku-030.png", lot:"LOT-030-01"},
-  "SKU-031": {file:"label-sku-031.png", lot:"LOT-031-01"},
-  "SKU-032": {file:"label-sku-032.png", lot:"LOT-032-01"},
-  "SKU-033": {file:"label-sku-033.png", lot:"LOT-033-01"},
-  "SKU-034": {file:"label-sku-034.png", lot:"LOT-034-01"},
-  "SKU-035": {file:"label-sku-035.png", lot:"LOT-035-01"},
-  "SKU-036": {file:"label-sku-036.png", lot:"LOT-036-01"},
-  "SKU-037": {file:"label-sku-037.png", lot:"LOT-037-01"},
-  "SKU-038": {file:"label-sku-038.png", lot:"LOT-038-01"},
-  "SKU-039": {file:"label-sku-039.png", lot:"LOT-039-01"},
-  "SKU-040": {file:"label-sku-040.png", lot:"LOT-040-01"},
-  "SKU-041": {file:"label-sku-041.png", lot:"LOT-041-01"},
-  "SKU-042": {file:"label-sku-042.png", lot:"LOT-042-01"},
-  "SKU-043": {file:"label-sku-043.png", lot:"LOT-043-01"},
-  "SKU-044": {file:"label-sku-044.png", lot:"LOT-044-01"},
-  "SKU-045": {file:"label-sku-045.png", lot:"LOT-045-01"},
-  "SKU-046": {file:"label-sku-046.png", lot:"LOT-046-01"},
-  "SKU-047": {file:"label-sku-047.png", lot:"LOT-047-01"},
-  "SKU-048": {file:"label-sku-048.png", lot:"LOT-048-01"}
+  "SKU-017": {file:"label-sku-017.png", lot:"LOT-017-01", supplier:"SUP-01"},
+  "SKU-018": {file:"label-sku-018.png", lot:"LOT-018-01", supplier:"SUP-01"},
+  "SKU-019": {file:"label-sku-019.png", lot:"LOT-019-01", supplier:"SUP-01"},
+  "SKU-020": {file:"label-sku-020.png", lot:"LOT-020-01", supplier:"SUP-01"},
+  "SKU-021": {file:"label-sku-021.png", lot:"LOT-021-01", supplier:"SUP-01"},
+  "SKU-022": {file:"label-sku-022.png", lot:"LOT-022-01", supplier:"SUP-01"},
+  "SKU-023": {file:"label-sku-023.png", lot:"LOT-023-01", supplier:"SUP-01"},
+  "SKU-024": {file:"label-sku-024.png", lot:"LOT-024-01", supplier:"SUP-01"},
+  "SKU-025": {file:"label-sku-025.png", lot:"LOT-025-01", supplier:"SUP-01"},
+  "SKU-026": {file:"label-sku-026.png", lot:"LOT-026-01", supplier:"SUP-01"},
+  "SKU-027": {file:"label-sku-027.png", lot:"LOT-027-01", supplier:"SUP-01"},
+  "SKU-028": {file:"label-sku-028.png", lot:"LOT-028-01", supplier:"SUP-01"},
+  "SKU-029": {file:"label-sku-029.png", lot:"LOT-029-01", supplier:"SUP-01"},
+  "SKU-030": {file:"label-sku-030.png", lot:"LOT-030-01", supplier:"SUP-01"},
+  "SKU-031": {file:"label-sku-031.png", lot:"LOT-031-01", supplier:"SUP-01"},
+  "SKU-032": {file:"label-sku-032.png", lot:"LOT-032-01", supplier:"SUP-01"},
+  "SKU-033": {file:"label-sku-033.png", lot:"LOT-033-01", supplier:"SUP-01"},
+  "SKU-034": {file:"label-sku-034.png", lot:"LOT-034-01", supplier:"SUP-01"},
+  "SKU-035": {file:"label-sku-035.png", lot:"LOT-035-01", supplier:"SUP-01"},
+  "SKU-036": {file:"label-sku-036.png", lot:"LOT-036-01", supplier:"SUP-01"},
+  "SKU-037": {file:"label-sku-037.png", lot:"LOT-037-01", supplier:"SUP-01"},
+  "SKU-038": {file:"label-sku-038.png", lot:"LOT-038-01", supplier:"SUP-01"},
+  "SKU-039": {file:"label-sku-039.png", lot:"LOT-039-01", supplier:"SUP-01"},
+  "SKU-040": {file:"label-sku-040.png", lot:"LOT-040-01", supplier:"SUP-01"},
+  "SKU-041": {file:"label-sku-041.png", lot:"LOT-041-01", supplier:"SUP-01"},
+  "SKU-042": {file:"label-sku-042.png", lot:"LOT-042-01", supplier:"SUP-01"},
+  "SKU-043": {file:"label-sku-043.png", lot:"LOT-043-01", supplier:"SUP-01"},
+  "SKU-044": {file:"label-sku-044.png", lot:"LOT-044-01", supplier:"SUP-01"},
+  "SKU-045": {file:"label-sku-045.png", lot:"LOT-045-01", supplier:"SUP-01"},
+  "SKU-046": {file:"label-sku-046.png", lot:"LOT-046-01", supplier:"SUP-01"},
+  "SKU-047": {file:"label-sku-047.png", lot:"LOT-047-01", supplier:"SUP-01"},
+  "SKU-048": {file:"label-sku-048.png", lot:"LOT-048-01", supplier:"SUP-01"}
 };
 
 function shipMessage(text, error = false) {
