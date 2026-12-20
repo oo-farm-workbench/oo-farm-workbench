@@ -512,7 +512,7 @@ function orderDraftConfirm(PDO $db, string $sender, ?string $confirmMessage, ?st
     $q = $db->prepare('SELECT source_id, received_at FROM line_inbox WHERE sender_code = ? AND received_at >= ? ORDER BY received_at DESC LIMIT 50');
     $q->execute([$sender, $since]);
     $candidates = $q->fetchAll(PDO::FETCH_KEY_PAIR);
-    // LINE 語音（轉寫後 push 過辨識內容，lib/voice-order-ack.php）也可以回「確認」
+    // LINE 語音（轉寫後標記為訂購語音，不推播，lib/voice-order-ack.php）也可以回「確認」
     if ($db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'line_audio_jobs'")->fetchColumn()) {
         $q = $db->prepare("SELECT source_id, received_at FROM line_audio_jobs WHERE sender_code = ? AND status = 'done' AND received_at >= ? ORDER BY received_at DESC LIMIT 50");
         $q->execute([$sender, $since]);

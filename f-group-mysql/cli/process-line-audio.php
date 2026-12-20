@@ -6,7 +6,7 @@ declare(strict_types=1);
 //       php /tools/process-line-audio.php --loop   常駐，每 OO_FARM_LINE_AUDIO_POLL_SECONDS 秒檢查一次
 require_once __DIR__ . '/phone-audio-lib.php';
 require_once __DIR__ . '/line-file-lib.php';
-// 轉寫完成後 push 辨識內容給傳語音的客戶（lib/voice-order-ack.php）；舊映像沒有這個檔就略過。
+// 轉寫完成後標記訂購語音（讓客戶回「確認」能對應），不推播任何辨識內容（lib/voice-order-ack.php）；舊映像沒有這個檔就略過。
 if (is_file(WORKBENCH_ROOT . '/lib/voice-order-ack.php')) require_once WORKBENCH_ROOT . '/lib/voice-order-ack.php';
 
 const LINE_AUDIO_MAX_ATTEMPTS = 5;
@@ -107,10 +107,10 @@ function processLineAudioJob(PDO $db, array $job): string {
             $job['received_at'], $audioKey);
         finishLineAudioJob($db, $job, 'done');
         $db->commit();
-        // 語音的 replyToken 多半已過期：改用 push 回辨識內容（只推給傳這則語音的人、每則最多一次）。失敗不影響草稿。
+        // 語音轉寫完不推播辨識內容（省推播額度）；只標記訂購語音，客戶回「確認」能對應。失敗不影響草稿。
         if (function_exists('voiceOrderAck')) {
             try { voiceOrderAck($db, $job['source_id']); }
-            catch (Throwable $e) { error_log('LINE voice order ack skipped: ' . get_class($e)); }
+            catch (Throwable $e) { error_log('LINE voice order mark skipped: ' . get_class($e)); }
         }
         return 'done';
     } catch (LineContentNotReady | TranscriptionUnavailable | ObjectStorageException $e) {

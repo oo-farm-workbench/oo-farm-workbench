@@ -79,7 +79,7 @@ docker exec "$tag-app" php /tests/line-broadcast.php
 # 訂購回覆、預留後通知、持久化編號、重試與隱私
 docker exec "$tag-app" php /tests/order-notify.php
 
-# LINE 語音訂單：轉寫後 push 辨識內容、回「確認」、預留後推訂單編號（同文字訂單）；無 LINE 的電話單／示範單不推
+# LINE 語音訂單：轉寫後不推辨識內容、回「確認」能對應、預留後推訂單編號（同文字訂單）；無 LINE 的電話單／示範單不推
 docker exec "$tag-app" php /tests/voice-order-notify.php
 
 # 第二階段：LINE 回覆辨識內容／確認、連續訊息合併、送貨地址、付款條件、收款帳戶、月銷售

@@ -216,7 +216,7 @@ function state(PDO $db): array {
     [$phoneSources, $filteredPhone] = inboxFilterSplit($phoneSources, 'PHONE', $filterKeywords, $filterKept, $orderIds, $filterContext);
     // 同一 LINE 帳號連續傳來的訊息合併成一筆草稿（lib/order-drafts.php）
     $draftState = orderDraftState($db);
-    // LINE 語音：客戶收到辨識內容後回「確認」（lib/voice-order-ack.php），覆核卡同樣顯示「客戶已確認」
+    // LINE 語音：客戶回「確認」（lib/voice-order-ack.php 標記的訂購語音），覆核卡同樣顯示「客戶已確認」
     foreach ($phoneSources as &$phoneSource) {
         $phoneSource['customer_confirmed_at'] = $draftState['confirmations'][$phoneSource['source_id']] ?? null;
     }

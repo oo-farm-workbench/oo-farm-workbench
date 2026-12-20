@@ -78,7 +78,7 @@ services:
       OO_FARM_DB_USER: ${OO_FARM_DB_USER:-oo_farm}
       OO_FARM_DB_PASSWORD: ${OO_FARM_DB_PASSWORD:?Set OO_FARM_DB_PASSWORD}
       OO_FARM_LINE_CHANNEL_ACCESS_TOKEN: ${OO_FARM_LINE_CHANNEL_ACCESS_TOKEN:-}
-      # 語音轉寫後 push 辨識內容給客戶：解開加密的 LINE 收件資料要用同一個 channel secret
+      # 和 web 同一個 channel secret（LINE 收件資料加密金鑰；語音轉寫後不推播，保留供日後需要）
       OO_FARM_LINE_CHANNEL_SECRET: ${OO_FARM_LINE_CHANNEL_SECRET:-}
       OO_FARM_WHISPER_URL: ${OO_FARM_WHISPER_URL:-http://speech:8080/inference}
       OO_FARM_STT_API_KEY: ${OO_FARM_STT_API_KEY:-}

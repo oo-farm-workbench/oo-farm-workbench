@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // LINE 語音訂單（line_audio_jobs → phone_inbox，channel=PHONE）：
-//  ① 轉寫完 push 辨識內容給傳語音的客戶（replyToken 已過期），每則一次、重送／重跑不重發；非訂購、超過 24 小時不推
+//  ① 轉寫完不推播任何辨識內容（yy 12/20：語音不用推播，省推播額度），也不用過期的 replyToken；訂購語音只在 line_order_acknowledgements 標記
 //  ② 客戶回「確認」記到語音來源，覆核卡顯示客戶已確認
 //  ③ 預留後跟文字訂單一樣 push「您的訂單已確認並預留，訂單編號：X。」，重複預留／重試不重發
 //  ④ 沒有 LINE 帳號的電話來源（CLI 匯入）與示範單 DEMO-02 不排通知、不推
@@ -63,35 +63,38 @@ $user = 'U' . str_repeat('7', 32);
 $now = (int)(microtime(true) * 1000);
 $source = 'SRC-PHONE-' . substr(hash('sha256', 'line-audio:voicenotify1'), 0, 24);
 
-// ① 轉寫完推辨識內容
+$acked = function (string $id) use ($db): bool {
+    $q = $db->prepare('SELECT COUNT(*) FROM line_order_acknowledgements WHERE source_id = ?'); $q->execute([$id]);
+    return (int)$q->fetchColumn() === 1;
+};
+// ① 轉寫完不推播辨識內容（只標記訂購語音）
 checkVoice(voicePost([voiceEvent('voicenotify1', $user, $now)]) === 200, '語音事件收件');
 checkVoice(pushesTo($user) === [], '轉寫前不推');
 $log = worker();
 $q = $db->prepare('SELECT status FROM line_audio_jobs WHERE source_id = ?'); $q->execute([$source]);
 checkVoice($q->fetchColumn() === 'done', '語音轉寫完成');
-$acks = pushesTo($user);
-if (count($acks) !== 1) fwrite(STDERR, $log);
-checkVoice(count($acks) === 1, '轉寫完 push 一則辨識內容');
-$ackText = $acks[0]['body']['messages'][0]['text'] ?? '';
-checkVoice(str_contains($ackText, '已收到您的語音訂購訊息') && str_contains($ackText, '菠菜') && str_contains($ackText, '回覆「確認」')
-    && str_contains($ackText, '語音辨識：「客戶代碼 C21'), '辨識內容含逐字稿、品項、確認說明');
-checkVoice(str_contains($ackText, 'C21') && str_contains($ackText, "」\n目前辨識內容如下：\n店名／客戶："), '辨識內容帶出客戶、格式完整');
-checkVoice((bool)preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/', $acks[0]['key']), '辨識內容 push 帶 retry key');
+if (pushesTo($user) !== []) fwrite(STDERR, $log);
+checkVoice(pushesTo($user) === [], '轉寫完不 push 任何辨識內容');
 $reply = is_file('/tmp/line-reply-calls.log') ? file_get_contents('/tmp/line-reply-calls.log') : '';
-checkVoice(!str_contains($reply, 'voice-voicenotify1'), '語音不用（已過期的）replyToken');
+checkVoice(!str_contains($reply, 'voice-voicenotify1'), '語音不用（已過期的）replyToken 回覆');
+checkVoice($acked($source), '訂購語音已標記（回「確認」可對應）');
 voicePost([voiceEvent('voicenotify1', $user, $now, true)]);
 worker();
-checkVoice(voiceOrderAck($db, $source) === 'skipped' && count(pushesTo($user)) === 1, 'LINE 重送／worker 重跑／再呼叫都不重推');
+checkVoice(voiceOrderAck($db, $source) === 'skipped' && pushesTo($user) === [], 'LINE 重送／worker 重跑／再呼叫都不推');
 
-// 非訂購語音、超過 24 小時才轉寫完的語音：不推
+// 非訂購語音：不推、不標記
 file_put_contents('/tmp/whisper-text', '你好，請問明天有營業嗎？');
 voicePost([voiceEvent('voicenotify2', $user, $now)]);
 worker();
-checkVoice(count(pushesTo($user)) === 1, '非訂購語音不推');
 @unlink('/tmp/whisper-text');
+$source2 = 'SRC-PHONE-' . substr(hash('sha256', 'line-audio:voicenotify2'), 0, 24);
+checkVoice(pushesTo($user) === [] && !$acked($source2), '非訂購語音不推、不標記');
+// 時間較晚收到的舊語音：同樣不推
 voicePost([voiceEvent('voicenotify3', $user, $now - 25 * 3600 * 1000)]);
 worker();
-checkVoice(count(pushesTo($user)) === 1, '超過 24 小時的語音不推辨識內容');
+checkVoice(pushesTo($user) === [], '舊語音轉寫完也不推');
+$all = is_file('/tmp/order-push.log') ? file_get_contents('/tmp/order-push.log') : '';
+checkVoice(!str_contains($all, '語音訂購訊息') && !str_contains($all, '語音辨識'), '推播紀錄沒有任何語音辨識內容');
 
 // ② 客戶回「確認」
 @unlink('/tmp/line-reply-calls.log');
@@ -113,11 +116,11 @@ $n = orderNotifyState($db)[$source] ?? null;
 $q = $db->prepare('SELECT order_no, channel FROM orders WHERE source_id = ?'); $q->execute([$source]); $order = $q->fetch();
 checkVoice($order['channel'] === 'PHONE' && $n && $n['status'] === 'sent' && $n['public_number'] === $order['order_no'], '語音單（channel=PHONE）通知已送、編號＝訂單編號');
 $pushes = pushesTo($user);
-checkVoice(count($pushes) === 2 && $pushes[1]['body']['messages'][0]['text'] === '您的訂單已確認並預留，訂單編號：' . $order['order_no'] . '。', '推給同一位客戶、格式和文字訂單相同');
+checkVoice(count($pushes) === 1 && $pushes[0]['body']['messages'][0]['text'] === '您的訂單已確認並預留，訂單編號：' . $order['order_no'] . '。', '推給同一位客戶、格式和文字訂單相同');
 checkVoice(!str_contains($raw, $user) && !str_contains($raw, 'encrypted_user'), 'state 不曝露 LINE userId');
 voiceApi($payload);
 voiceApi(['action' => 'retry-order-notification', 'source' => $source]);
-checkVoice(count(pushesTo($user)) === 2, '重複預留／重試不重推');
+checkVoice(count(pushesTo($user)) === 1, '重複預留／重試不重推');
 $db->prepare("UPDATE orders SET status='cancelled' WHERE source_id=?")->execute([$source]);
 
 // ④ 沒有 LINE 帳號的電話來源：預留照常、有訂單編號，但不排通知、不推
