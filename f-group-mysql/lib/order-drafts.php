@@ -89,6 +89,38 @@ function orderDraftMergeLines(array $messages): array {
         foreach ($message['lines'] as $line) {
             $sku = $line['sku_id'] ?? null;
             $quantity = $line['quantity'] ?? null;
+            // 前面有規格還沒定的品項（「高麗菜5箱」有 3kg／5kg 兩種）：
+            // 後面補「高麗菜5公斤的」或只回「5公斤」→ 定下規格；後面又寫「高麗菜4箱」→ 同一項改數量。
+            $open = array_keys(array_filter($merged, fn($m) => empty($m['sku_id']) && !empty($m['candidates'])));
+            $target = null;
+            foreach ($open as $index) {
+                $skus = array_column($merged[$index]['candidates'], 'sku_id');
+                if (($sku && in_array($sku, $skus, true)) || (!$sku && !empty($line['name']) && $line['name'] === ($merged[$index]['name'] ?? null))) {
+                    $target = $index;
+                    break;
+                }
+            }
+            if ($target === null && !$sku && empty($line['name']) && count($open) === 1 && ($line['source_unit'] ?? null) === '公斤' && $quantity !== null) {
+                $bySize = array_values(array_filter($merged[$open[0]]['candidates'], fn($c) => (float)($c['kg_per_unit'] ?? 0) === (float)$quantity));
+                if (count($bySize) === 1) {
+                    $merged[$open[0]]['sku_id'] = $bySize[0]['sku_id'];
+                    unset($merged[$open[0]]['candidates']);
+                    continue;
+                }
+            }
+            if ($target !== null) {
+                $existing = &$merged[$target];
+                if ($sku) { $existing['sku_id'] = $sku; unset($existing['candidates']); }
+                if ($quantity !== null && $existing['quantity'] !== null && $add && $existing['source_unit'] === ($line['source_unit'] ?? null)) {
+                    $existing['quantity'] += $quantity;
+                } elseif ($quantity !== null) {
+                    $existing['quantity'] = $quantity;
+                    $existing['source_unit'] = $line['source_unit'] ?? $existing['source_unit'];
+                    $existing['weight_kg'] = $line['weight_kg'] ?? $existing['weight_kg'];
+                }
+                unset($existing);
+                continue;
+            }
             if ($sku) {
                 foreach ($merged as &$existing) {
                     if (($existing['sku_id'] ?? null) !== $sku) continue;
@@ -165,7 +197,7 @@ function orderDraftCombine(array $group, array $draftState): array {
     if (empty($primary['customer_id'])) $notes[] = '確認客戶代碼或店名';
     foreach ($lines as $i => $line) {
         $label = '第' . ($i + 1) . '項' . (!empty($line['name']) ? '（' . $line['name'] . '）' : '');
-        if (empty($line['sku_id'])) $notes[] = $label . '確認商品與包裝規格';
+        if (empty($line['sku_id'])) $notes[] = $label . voiceCandidateNote($line);
         elseif (empty($line['quantity'])) $notes[] = $label . '確認數量與單位';
     }
     if (!$lines) $notes[] = '確認商品與數量';
@@ -226,7 +258,9 @@ function orderDraftGroup(array $sources, array $draftState, array $orderIds): ar
 /** 給回覆訊息用的商品文字：高麗菜 5 kg／箱 × 2 箱。 */
 function orderDraftLineText(array $line, array $productsBySku): string {
     $product = $productsBySku[$line['sku_id'] ?? ''] ?? null;
-    $name = $product ? $product['name'] . ' ' . $product['specification'] : (($line['name'] ?? null) ? $line['name'] . '（規格待確認）' : '品項待確認');
+    $specs = array_filter(array_column($line['candidates'] ?? [], 'specification'));
+    $name = $product ? $product['name'] . ' ' . $product['specification'] : (($line['name'] ?? null)
+        ? $line['name'] . ($specs ? '（規格待確認：' . implode(' 或 ', $specs) . '）' : '（規格待確認）') : '品項待確認');
     $unit = $product['source_unit'] ?? ($line['source_unit'] ?? '');
     $quantity = isset($line['quantity']) && $line['quantity'] !== null
         ? rtrim(rtrim(number_format((float)$line['quantity'], 3, '.', ''), '0'), '.') . ' ' . $unit : '數量待確認';

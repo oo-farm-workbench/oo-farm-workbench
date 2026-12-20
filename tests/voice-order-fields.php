@@ -68,7 +68,8 @@ expectVoice(array_map(fn($l) => [$l['sku_id'], (float)$l['quantity']], $o['lines
     === [['SKU-017', 2.0], ['SKU-I', 1.0]], '品名和數量被逗號隔開也能對上；換行切段');
 $o = extractVoiceOrder('高麗菜一箱跟菠菜一箱', $day, $customers, $sizes);
 expectVoice($o['lines'][0]['sku_id'] === null && (float)$o['lines'][0]['quantity'] === 1.0 && $o['lines'][1]['sku_id'] === 'SKU-017'
-    && str_contains($o['review_note'], '第1項（高麗菜）確認商品與包裝規格'), '兩種包裝規格的品項留空並提示逐項核對');
+    && str_contains($o['review_note'], '第1項（高麗菜）選包裝規格（')
+    && count($o['lines'][0]['candidates'] ?? []) === 2, '兩種包裝規格的品項留空、列出候選並提示逐項核對');
 $o = extractVoiceOrder('菠菜一箱和菠菜兩箱還有玉米筍一袋', $day, $customers, $sizes);
 expectVoice(count($o['lines']) === 2 && (float)$o['lines'][0]['quantity'] === 3.0, '同一商品講兩次合併數量');
 $o = extractVoiceOrder('明天要高麗菜三箱', $day, $customers, $products);

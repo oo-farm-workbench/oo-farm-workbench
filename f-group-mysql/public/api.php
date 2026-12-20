@@ -155,7 +155,7 @@ function state(PDO $db): array {
     $orderFill = function (array $source, string $text, string $date) use ($customers, $products): array {
         $fields = extractVoiceOrder($text, new DateTimeImmutable($date), $customers,
             array_map(fn($p) => ['sku_id' => $p['sku_id'], 'name' => $p['name'], 'source_unit' => $p['source_unit'],
-                'conversion_mode' => $p['mode'], 'kg_per_unit' => $p['factor']], $products));
+                'specification' => $p['spec'], 'conversion_mode' => $p['mode'], 'kg_per_unit' => $p['factor']], $products));
         $source['customer_id'] ??= $fields['customer_id'];
         if (empty($source['sku'])) {
             $source['sku'] = $fields['sku_id'];

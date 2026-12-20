@@ -259,13 +259,15 @@ function addLineRow(item = {}) {
   row.className = "order-line";
   const number = document.createElement("span");
   number.className = "order-line-no";
+  const skuField = document.createElement("div");
+  skuField.className = "line-sku-field";
   const skuLabel = document.createElement("label");
-  skuLabel.className = "line-sku-field";
   const sku = document.createElement("select");
   sku.className = "line-sku";
   sku.required = true;
   fillSkuSelect(sku, item.sku);
   skuLabel.append("商品與規格", sku);
+  skuField.append(skuLabel);
   const quantityLabel = document.createElement("label");
   const quantityText = document.createElement("span");
   quantityText.className = "line-qty-label";
@@ -295,31 +297,72 @@ function addLineRow(item = {}) {
     updateFields();
   });
   sku.addEventListener("change", updateFields);
-  row.append(number, skuLabel, quantityLabel, weightLabel, remove);
+  const choices = candidateChoices(item, sku);
+  if (choices) skuField.append(choices);
+  row.dataset.candidates = (item.candidates ?? []).join(",");
+  row.append(number, skuField, quantityLabel, weightLabel, remove);
   lineList.append(row);
   return row;
+}
+// 訊息只寫品名、主檔有多種規格：在商品欄下方列出候選規格，點一下就選好（不自動猜）。
+function candidateChoices(item, select) {
+  const skus = (item.candidates ?? []).filter(sku => products.has(sku));
+  if (item.sku || skus.length < 2) return null;
+  const box = document.createElement("div");
+  box.className = "line-candidates";
+  const label = document.createElement("span");
+  label.className = "line-candidates-label";
+  label.textContent = "訊息寫「" + (item.name || products.get(skus[0]).name) + "」，主檔有 " + skus.length + " 種規格，請選：";
+  box.append(label);
+  for (const sku of skus) {
+    const product = products.get(sku);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "line-candidate";
+    const available = availableFor(sku);
+    button.textContent = product.spec + (available === undefined ? "" : " · 可用 " + stockAmount(Math.max(0, available), product));
+    button.addEventListener("click", () => {
+      reviewDirty = true;
+      select.value = sku;
+      box.hidden = true;
+      updateFields();
+    });
+    box.append(button);
+  }
+  select.addEventListener("change", () => { box.hidden = !!select.value; });
+  return box;
 }
 // 只有內容不同時才重建，避免自動更新時打斷正在操作的欄位。
 function setLines(items) {
   const wanted = (items.length ? items : [{}]).map(item => ({sku:item.sku ?? "",
     quantity:item.quantity === "" || item.quantity == null ? "" : String(Number(item.quantity)),
-    weight:item.weight == null ? "" : String(item.weight)}));
+    weight:item.weight == null ? "" : String(item.weight), candidates:(item.candidates ?? []).join(","),
+    name:item.name ?? ""}));
   const current = lineRows().map(row => {
     const fields = rowFields(row);
-    return {sku:fields.sku.value, quantity:fields.quantity.value, weight:fields.weight.value};
+    return {sku:fields.sku.value, quantity:fields.quantity.value, weight:fields.weight.value,
+      candidates:row.dataset.candidates ?? "", name:row.dataset.name ?? ""};
   });
   if (JSON.stringify(wanted) === JSON.stringify(current)) return;
   lineList.replaceChildren();
-  for (const item of wanted) addLineRow(item);
+  for (const item of wanted) {
+    const row = addLineRow({...item, candidates:item.candidates ? item.candidates.split(",") : []});
+    row.dataset.name = item.name;
+  }
 }
 const draftLines = draft => draft.lines ?? (draft.sku ? [{sku:draft.sku, quantity:draft.quantity, weight:draft.weight}] : []);
 // LINE／語音來源的自動擷取（server 帶 lines）；包裝單位對不上時數量留空。
 function liveDraft(source) {
   const items = source.lines ?? (source.sku
     ? [{sku_id:source.sku, quantity:source.quantity, source_unit:source.source_unit, weight_kg:source.weight}] : []);
-  return {date:source.date, lines:items.map(item => ({sku:item.sku_id ?? "",
-    quantity:item.sku_id && products.get(item.sku_id)?.source_unit === item.source_unit ? item.quantity : "",
-    weight:item.weight_kg ?? ""}))};
+  // 品名有多種規格（例：高麗菜 3kg／5kg）時商品留空讓人選，但候選規格的單位都和訊息相同就照樣帶出數量。
+  return {date:source.date, lines:items.map(item => {
+    const candidates = item.sku_id ? [] : (item.candidates ?? []).filter(c => products.has(c.sku_id));
+    const unitOk = item.sku_id ? products.get(item.sku_id)?.source_unit === item.source_unit
+      : candidates.length > 0 && candidates.every(c => products.get(c.sku_id).source_unit === item.source_unit);
+    return {sku:item.sku_id ?? "", quantity:unitOk ? item.quantity : "", weight:item.weight_kg ?? "",
+      name:item.name ?? "", candidates:candidates.map(c => c.sku_id)};
+  })};
 }
 function requestedGrams(product, row) {
   if (!product) return NaN;
