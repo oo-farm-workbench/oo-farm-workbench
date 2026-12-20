@@ -42,7 +42,7 @@ docker run -d --name "$tag-app" --network "$tag" \
   -e OO_FARM_WHISPER_URL=http://127.0.0.1:9090/inference \
   -e WEBHOOK_URL=http://127.0.0.1:8080/line-webhook.php -e STUB_LOG=/tmp/line-audio-stub-calls.log \
   -v "$root/f-group-mysql/public:/srv/workbench/public:ro" -v "$root/f-group-mysql/lib:/srv/workbench/lib:ro" -v "$root/f-group-mysql/cli:/tools:ro" \
-  -v "$root/datasets:/datasets:ro" -v "$root/tests:/tests:ro" \
+  -v "$root/datasets:/datasets:ro" -v "$root/tests:/tests:ro" -v "$root/f-group-mysql/migrations:/migrations:ro" \
   "$image" sh -c 'php -S 127.0.0.1:9090 /tests/line-audio-stub-router.php >/dev/null 2>&1 & exec php -d display_errors=0 -S 127.0.0.1:8080 -t /srv/workbench/public' >/dev/null
 sleep 2
 docker exec "$tag-app" php /tests/line-audio-local.php
@@ -79,6 +79,9 @@ docker exec "$tag-app" php /tests/order-notify.php
 
 # 第二階段：LINE 回覆辨識內容／確認、連續訊息合併、送貨地址、付款條件、收款帳戶、月銷售
 docker exec "$tag-app" php /tests/phase2-drafts.php
+
+# 虛構送貨地址 seed（migrations/016，不覆蓋既有地址、可重跑）＋綁定的 LINE 帳號自動帶入預設地址
+docker exec "$tag-app" php /tests/virtual-addresses.php
 
 # 訂單編號全部改成 客戶代碼-接單日-流水號：預覽、執行、依建立時間、舊號查詢、可重跑（放最後，會重編全部訂單）
 docker exec "$tag-app" php /tests/order-renumber.php

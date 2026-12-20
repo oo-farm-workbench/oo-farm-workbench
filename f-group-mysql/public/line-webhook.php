@@ -178,6 +178,11 @@ try {
                     $draft = ['customer_id' => $fields['customer_id'], 'lines' => $fields['lines'], 'date' => $fields['delivery_date'],
                         'delivery_address_text' => orderDraftAddress($text)];
                     $built = ['products' => array_column($products, null, 'sku_id'), 'customers' => array_column($customers, 'display_name', 'customer_id')];
+                    // 已綁定客戶的 LINE 帳號：客戶與預設送貨地址照綁定帶入（和合併草稿一樣）。
+                    if ($sender !== null && lineCustomerTablesReady($db)) {
+                        $draft = lineCustomerApplyLink($draft + ['sender_code' => $sender],
+                            array_column(lineCustomerLinkState($db)['links'], 'customer_id', 'sender_code'));
+                    }
                 }
                 $default = customerDefaultAddress($db, $draft['customer_id'] ?? null);
                 $replies[] = [$orderReplyTokens[$source], orderDraftReplyText($draft, $built['products'], $built['customers'], $default['address'] ?? null)];
