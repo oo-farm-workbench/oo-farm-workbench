@@ -398,6 +398,41 @@ function accountingTransactionFilter(array $input, ?PDO $db = null): array
     return [$where,$params];
 }
 
+function accountingDemoSales(PDO $db, string $from, string $to, string $source): array
+{
+    require_once __DIR__.'/customer-master.php';
+
+    $zone = (string)$db->query('SELECT @@session.time_zone')->fetchColumn();
+    $db->exec("SET time_zone = '+08:00'");
+    try {
+        $rows = salesReportRows($db, false, true);
+    } finally {
+        $db->prepare('SET time_zone = ?')->execute([$zone]);
+    }
+
+    $numbers = $source !== '' ? orderNumberSearchIds($db, $source) : [];
+    $result = [];
+    foreach ($rows as $row) {
+        if ($row['sale_date'] === null || $row['sale_date'] < $from || $row['sale_date'] > $to ||
+            ($source !== '' && stripos($row['order_id'], $source) === false && !in_array($row['order_id'], $numbers, true))) continue;
+        [$amount] = salesReportLineValue($row);
+        $id = $row['order_id'];
+        $result[$id] ??= [
+            'date'=>$row['sale_date'], 'order_id'=>$id,
+            'party_name'=>accountingPartyName($row['customer_name']), 'items'=>[], 'amount_cents'=>0, 'unpriced'=>0,
+        ];
+        $result[$id]['items'][] = $row['product_name'].' '.$row['specification'];
+        if ($amount === null) {
+            $result[$id]['unpriced']++;
+        } else {
+            $result[$id]['amount_cents'] += (int)round($amount * 100);
+        }
+    }
+    $result = array_values($result);
+    usort($result, static fn(array $a, array $b): int => [$b['date'],$b['order_id']] <=> [$a['date'],$a['order_id']]);
+    return $result;
+}
+
 function accountingOverview(PDO $db,array $input): array
 {
     [$where,$params]=accountingTransactionFilter($input,$db);
@@ -424,8 +459,12 @@ function accountingOverview(PDO $db,array $input): array
     $chartStart=accountingRangeDate($chartMonth.'-01');
     $chartEnd=$chartStart->modify('last day of this month')->format('Y-m-d');
     $days=accountingPeriodDays($db,$chartStart,$chartEnd);
+    $demoSales = [];
+    if (($input['demo_sales'] ?? '') === '1' && ($input['kind'] ?? '') !== 'payable') {
+        $demoSales = accountingDemoSales($db, $params[0], $params[1], trim((string)($input['source'] ?? '')));
+    }
     return ['month'=>substr($monthStart,0,7),'chart_month'=>$chartMonth,'from'=>$params[0],'to'=>$params[1],
-        'totals'=>array_intersect_key($totals,['sales'=>true,'purchases'=>true]),'days'=>$days,'documents'=>accountingPartyRows($list->fetchAll()),'page'=>$page,'per_page'=>$size,'total'=>$total];
+        'demo_sales'=>$demoSales,'totals'=>array_intersect_key($totals,['sales'=>true,'purchases'=>true]),'days'=>$days,'documents'=>accountingPartyRows($list->fetchAll()),'page'=>$page,'per_page'=>$size,'total'=>$total];
 }
 
 function accountingDocumentDetail(PDO $db, mixed $id): array

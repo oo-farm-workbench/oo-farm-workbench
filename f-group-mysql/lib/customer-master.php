@@ -259,6 +259,43 @@ function bankAccountSave(PDO $db, array $input): void {
     }
 }
 
+// 販售日以台北時區取得，各呼叫端負責設定連線時區。
+function salesReportRows(PDO $db, bool $includeReserved, bool $onlyUnposted = false): array {
+    $unposted = $onlyUnposted
+        ? 'AND NOT EXISTS (SELECT 1 FROM acc_documents d WHERE d.shipment_order_id=o.order_id)'
+        : '';
+    $snapshot = (bool)$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE()
+        AND table_name = 'acc_order_price_lines'")->fetchColumn();
+    $shipTime = 's.shipped_at';
+    $statuses = $includeReserved ? "('shipped','reserved')" : "('shipped')";
+    $priceJoin = $snapshot ? "LEFT JOIN (SELECT ps.order_id, pl.line_no, pl.estimated_amount FROM acc_order_price_sets ps
+            JOIN acc_order_price_lines pl USING(price_set_id)
+            WHERE ps.revision_no = (SELECT MAX(x.revision_no) FROM acc_order_price_sets x WHERE x.order_id = ps.order_id)) ap
+            ON ap.order_id = o.order_id AND ap.line_no = l.line_no" : '';
+    $amount = $snapshot ? 'ap.estimated_amount' : 'NULL';
+    $listPrice = customerMasterColumnExists($db, 'products', 'unit_price') ? 'p.unit_price' : 'NULL';
+    return $db->query("SELECT o.order_id, o.status, o.customer_id, c.display_name AS customer_name,
+            l.sku_id, p.name AS product_name, p.specification, p.source_unit, p.conversion_mode, $listPrice AS unit_price,
+            l.quantity, l.quantity_kg, $amount AS snapshot_amount,
+            DATE(COALESCE(IF(o.status = 'shipped', $shipTime, NULL), o.delivery_date)) AS sale_date
+        FROM orders o JOIN order_lines l USING(order_id) JOIN products p ON p.sku_id = l.sku_id
+        LEFT JOIN customers c ON c.customer_id = o.customer_id
+        LEFT JOIN shipments s ON s.order_id = o.order_id
+        $priceJoin
+        WHERE o.status IN $statuses $unposted")->fetchAll();
+}
+
+function salesReportLineValue(array $row): array {
+    if ($row['snapshot_amount'] !== null) {
+        return [(float)$row['snapshot_amount'], 'snapshot'];
+    }
+    if ($row['unit_price'] !== null) {
+        $quantity = $row['conversion_mode'] === 'actual_weight' ? $row['quantity_kg'] : $row['quantity'];
+        return [round((float)$quantity * (float)$row['unit_price'], 2), 'list'];
+    }
+    return [null, 'none'];
+}
+
 /**
  * 月銷售：依月份×客戶×品項加總。
  * - 已出貨（shipped）的單算銷售，月份依出貨日（shipments.shipped_at，台北時間）；沒有出貨紀錄的舊單依交貨日。
@@ -270,44 +307,17 @@ function salesReport(PDO $db, string $month, bool $includeReserved = false): arr
     if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/D', $month)) throw new DomainException('月份格式請用 YYYY-MM。');
     $from = $month . '-01';
     $until = (new DateTimeImmutable($from))->modify('first day of next month')->format('Y-m-d');
-    $snapshot = (bool)$db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE()
-        AND table_name = 'acc_order_price_lines'")->fetchColumn();
     // shipments.shipped_at 是 TIMESTAMP：暫時把連線時區設成台北，DATE() 才會是台北日期，查完還原。
     $previousZone = (string)$db->query('SELECT @@session.time_zone')->fetchColumn();
     $db->exec("SET time_zone = '+08:00'");
-    $shipTime = 's.shipped_at';
-    $statuses = $includeReserved ? "('shipped','reserved')" : "('shipped')";
-    $priceJoin = $snapshot ? "LEFT JOIN (SELECT ps.order_id, pl.line_no, pl.estimated_amount FROM acc_order_price_sets ps
-            JOIN acc_order_price_lines pl USING(price_set_id)
-            WHERE ps.revision_no = (SELECT MAX(x.revision_no) FROM acc_order_price_sets x WHERE x.order_id = ps.order_id)) ap
-            ON ap.order_id = o.order_id AND ap.line_no = l.line_no" : '';
-    $amount = $snapshot ? 'ap.estimated_amount' : 'NULL';
-    $listPrice = customerMasterColumnExists($db, 'products', 'unit_price') ? 'p.unit_price' : 'NULL';
-    $rows = $db->query("SELECT o.order_id, o.status, o.customer_id, c.display_name AS customer_name,
-            l.sku_id, p.name AS product_name, p.specification, p.source_unit, p.conversion_mode, $listPrice AS unit_price,
-            l.quantity, l.quantity_kg, $amount AS snapshot_amount,
-            DATE(COALESCE(IF(o.status = 'shipped', $shipTime, NULL), o.delivery_date)) AS sale_date
-        FROM orders o JOIN order_lines l USING(order_id) JOIN products p ON p.sku_id = l.sku_id
-        LEFT JOIN customers c ON c.customer_id = o.customer_id
-        LEFT JOIN shipments s ON s.order_id = o.order_id
-        $priceJoin
-        WHERE o.status IN $statuses")->fetchAll();
+    $rows = salesReportRows($db, $includeReserved);
     $groups = [];
     $orders = [];
     foreach ($rows as $row) {
         if ($row['sale_date'] < $from || $row['sale_date'] >= $until) continue;
         $estimate = $row['status'] !== 'shipped';
         $key = $row['customer_id'] . '|' . $row['sku_id'] . '|' . ($estimate ? 'e' : 's');
-        $lineAmount = null;
-        $priceSource = 'none';
-        if ($row['snapshot_amount'] !== null) {
-            $lineAmount = (float)$row['snapshot_amount'];
-            $priceSource = 'snapshot';
-        } elseif ($row['unit_price'] !== null) {
-            $base = $row['conversion_mode'] === 'actual_weight' ? (float)$row['quantity_kg'] : (float)$row['quantity'];
-            $lineAmount = round($base * (float)$row['unit_price'], 2);
-            $priceSource = 'list';
-        }
+        [$lineAmount, $priceSource] = salesReportLineValue($row);
         $groups[$key] ??= ['month' => $month, 'customer_id' => $row['customer_id'],
             'customer_name' => preg_replace('/[（(]虛構[）)]$/u', '', (string)$row['customer_name']),
             'sku_id' => $row['sku_id'], 'product' => $row['product_name'], 'specification' => $row['specification'],
@@ -340,7 +350,7 @@ function salesReport(PDO $db, string $month, bool $includeReserved = false): arr
         $c['lines']++;
         unset($c);
     }
-    $months = $db->query("SELECT DISTINCT DATE_FORMAT(COALESCE(IF(o.status = 'shipped', $shipTime, NULL), o.delivery_date), '%Y-%m') m
+    $months = $db->query("SELECT DISTINCT DATE_FORMAT(COALESCE(IF(o.status = 'shipped', s.shipped_at, NULL), o.delivery_date), '%Y-%m') m
         FROM orders o LEFT JOIN shipments s ON s.order_id = o.order_id WHERE o.status IN ('shipped','reserved') ORDER BY m DESC")
         ->fetchAll(PDO::FETCH_COLUMN);
     $db->prepare('SET time_zone = ?')->execute([$previousZone]);

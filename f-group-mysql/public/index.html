@@ -311,6 +311,11 @@
 <p id="accOverviewStatus" class="feedback" role="status"></p>
 <div id="accOverviewRows"></div>
 <div class="acc-pages"><button type="button" class="btn quiet" id="accPrev">上一頁</button><span id="accPageText" role="status"></span><button type="button" class="btn quiet" id="accNext">下一頁</button></div>
+<section id="accDemoSales" hidden aria-labelledby="accDemoSalesTitle">
+<h3 id="accDemoSalesTitle">歷史展示交易</h3>
+<p class="caption">依既有舊訂單及月銷售口徑試算，僅供展示。試算金額不計入帳務總額、應收或收款紀錄。</p>
+<div id="accDemoSalesRows"></div>
+</section>
 
 </section>
 <section id="accReceivable" role="tabpanel" aria-labelledby="accTabReceivable" tabindex="0" hidden><div class="acc-controls"><label>名稱或代碼搜尋<input type="search" id="accReceivableSearch"></label><label>付款狀態<select id="accReceivableStatus"><option value="">全部</option><option value="unpaid">未付款</option><option value="partial">部分付款</option><option value="settled">已結清</option></select></label><label>對象<select id="accReceivableParty"></select></label><label>交易起始日<input type="date" id="accReceivableFrom"></label><label>交易結束日<input type="date" id="accReceivableTo"></label><button type="button" id="accReceivableExport" class="btn quiet" disabled>匯出帳款 CSV</button><button type="button" id="accReceivableExportPayments" class="btn quiet" disabled>匯出收付與沖回 CSV</button></div><p class="caption">課堂模擬營運對帳。操作及核准人為自填名稱，尚無身分驗證。補登會依交易日期重算該月對帳。</p><p role="status" id="accReceivableMessage"></p><div id="accReceivableRows"></div></section>

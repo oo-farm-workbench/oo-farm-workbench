@@ -132,6 +132,14 @@
     get(root).replaceChildren(table(header,rows,"這個區間沒有帳務交易。"));
     get(prev).disabled = data.page <= 1;
     get(next).disabled = data.page * data.per_page >= data.total;
+    const demoSales = data.demo_sales ?? [];
+    get("accDemoSales").hidden = demoSales.length === 0;
+    get("accDemoSalesRows").replaceChildren(pagedTable(
+      ["參考日期","原始訂單","客戶","品項","試算金額"],demoSales,"",row=>[
+        row.date,row.order_id,row.party_name ?? "—",row.items.join("、"),
+        row.unpriced ? "待確認價格" : money(signedDecimal(BigInt(row.amount_cents))),
+      ]
+    ));
     get(pageText).textContent = data.total ? "第 " + data.page + " 頁 · 共 " + data.total + " 筆" : "共 0 筆";
   }
 
@@ -145,7 +153,7 @@
     const exportButton=get("accExportTransactions");
     exportButton.disabled=true;
     get("accOverviewStatus").textContent="載入交易…";
-    const params={action:"overview",page,kind:get("accTransactionKind").value,source:get("accSource").value.trim()};
+    const params={action:"overview",demo_sales:"1",page,kind:get("accTransactionKind").value,source:get("accSource").value.trim()};
     if (get("accChartMonth").value) params.chart_month=get("accChartMonth").value;
     if (get("accFrom").value) params.from=get("accFrom").value;
     if (get("accTo").value) params.to=get("accTo").value;
