@@ -113,6 +113,14 @@ foreach ($payload['events'] as $event) {
         continue;
     }
     if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id)) continue;
+    if ($text !== null && $sender !== null && lineCustomerBindCommand($text)) {
+        // 指令不進訂單收件匣，LINE 重送時也不重開對話。
+        if (empty($event['deliveryContext']['isRedelivery'])) {
+            $linkEvents[] = ['type' => 'bind', 'sender' => $sender, 'message_id' => $id, 'text' => $text,
+                'reply_token' => is_string($event['replyToken'] ?? null) ? $event['replyToken'] : null];
+        }
+        continue;
+    }
     $source = 'SRC-LINE-' . substr(hash('sha256', $id), 0, 26);
     $messages[] = [$id, $source, $sender, $text, $receivedAt, $unsentAt];
     if ($text !== null && linePriceListRequest($text)) {
@@ -123,6 +131,7 @@ foreach ($payload['events'] as $event) {
         continue;
     }
     if ($text !== null && is_string($event['replyToken'] ?? null)) $orderReplyTokens[$source] = $event['replyToken'];
+    if ($text !== null && orderConfirmWord($text)) continue; // 等待綁定期間也能確認訂單。
     if ($text !== null && $sender !== null) $linkEvents[] = ['type' => 'text', 'sender' => $sender,
         'reply_token' => is_string($event['replyToken'] ?? null) ? $event['replyToken'] : null,
         'message_id' => $id, 'text' => $text];

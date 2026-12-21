@@ -2,12 +2,13 @@
 declare(strict_types=1);
 // LINE 帳號 ↔ 客戶對應（line_customer_links）與加好友綁定對話（line_customer_pending）。
 // LINE userId 不直接保存，一律用 sender_code（sha256(userId) 前 12 碼，與 line_inbox 相同）。
-// 兩種綁定來源：
-//   follow     客戶加好友後回覆店名或客戶代碼，webhook 精準對到唯一客戶就綁定
+// 綁定來源：
+//   follow     客戶加好友或主動要求綁定後，回覆店名或客戶代碼並精準對應唯一客戶
 //   workbench  工作台確認並預留 LINE／LINE 語音的單時記住，或在「LINE 帳號綁定」區塊手動指定
 //   broadcast  工作台「群發邀請綁定」後 7 天內，尚未綁定的好友回覆完整店名或代碼（lib/line-broadcast.php）
 require_once __DIR__ . '/fax-master-match.php';
 require_once __DIR__ . '/line-broadcast.php';
+require_once __DIR__ . '/inbox-filter.php';
 
 const LINE_CUSTOMER_MAX_ATTEMPTS = 2;
 // 等待回覆店名的期限：超過就不再攔截訊息，避免很久以後傳來的訂單被當成店名。
@@ -17,6 +18,11 @@ const LINE_CUSTOMER_NAME_MAX_CHARS = 30;
 
 function lineSenderCode(string $userId): string {
     return substr(hash('sha256', $userId), 0, 12);
+}
+
+/** 僅接受獨立指令，避免攔截「綁定客戶後明天要菠菜兩箱」等訂單。 */
+function lineCustomerBindCommand(string $text): bool {
+    return (bool)preg_match('/^綁定(?:客戶)?[。.!！?？]*$/uD', faxMatchText($text));
 }
 
 /**
@@ -122,7 +128,7 @@ function lineCustomerFindLink(PDO $db, string $sender): array|false {
 
 /**
  * webhook 的綁定流程。$events 依 LINE 送來的順序，每筆：
- *   ['type' => 'follow'|'unfollow'|'text', 'sender' => sender_code, 'reply_token' => ?string,
+ *   ['type' => 'follow'|'unfollow'|'text'|'bind', 'sender' => sender_code, 'reply_token' => ?string,
  *    'message_id' => ?string, 'text' => ?string]
  * 回傳 ['intercepted' => [不進接單待辦的 message_id], 'replies' => [[replyToken, 文字], ...]]。
  * 這裡只寫對應表與等待狀態；回覆由 webhook 在資料寫完後用 lineReply() 送出。
@@ -130,11 +136,10 @@ function lineCustomerFindLink(PDO $db, string $sender): array|false {
 function lineCustomerWebhook(PDO $db, array $events): array {
     $intercepted = [];
     $replies = [];
-    $hasFollow = (bool)array_filter($events, fn($e) => $e['type'] === 'follow');
+    $startsBinding = (bool)array_filter($events, fn($e) => in_array($e['type'], ['follow', 'bind'], true));
     // 群發邀請後的綁定期限內：尚未綁定的好友回覆完整店名／代碼也能綁定（source = 'broadcast'）。
     $broadcastOpen = array_filter($events, fn($e) => $e['type'] === 'text') && lineBroadcastWindowOpen($db);
-    // 只有 follow 或群發期限內才建表；還沒有表代表沒有人在等待，文字訊息照常處理。
-    if (!lineCustomerTablesReady($db, $hasFollow || $broadcastOpen)) return ['intercepted' => [], 'replies' => []];
+    if (!lineCustomerTablesReady($db, $startsBinding || $broadcastOpen)) return ['intercepted' => [], 'replies' => []];
     if ($broadcastOpen) lineCustomerSourceUpgrade($db);
     $customers = null;
     $loadCustomers = function () use ($db, &$customers): array {
@@ -149,18 +154,33 @@ function lineCustomerWebhook(PDO $db, array $events): array {
             $db->prepare("DELETE FROM line_customer_pending WHERE sender_code = ? AND status = 'waiting'")->execute([$sender]);
             continue;
         }
-        if ($event['type'] === 'follow') {
+        $command = $event['type'] === 'bind';
+        if ($command || $event['type'] === 'follow') {
+            if ($command) {
+                $pendingOf->execute([$sender]);
+                $pending = $pendingOf->fetch();
+                $pendingOf->closeCursor();
+                if ($pending && $pending['last_message_id'] === $event['message_id']) continue;
+            }
             $link = lineCustomerFindLink($db, $sender);
             if ($link) {
                 $db->prepare("DELETE FROM line_customer_pending WHERE sender_code = ?")->execute([$sender]);
-                $replies[] = [$event['reply_token'], '歡迎回來！這個 LINE 帳號已綁定：' . lineCustomerLabel($link)
+                $replies[] = [$event['reply_token'], ($command ? '' : '歡迎回來！') . '這個 LINE 帳號已綁定：' . lineCustomerLabel($link)
                     . '。之後直接傳訂單即可。'];
                 continue;
             }
-            $db->prepare("INSERT INTO line_customer_pending (sender_code, status, attempts, started_at) VALUES (?, 'waiting', 0, NOW())
-                ON DUPLICATE KEY UPDATE status = 'waiting', attempts = 0, last_message_id = NULL, last_text = NULL, started_at = NOW()")
-                ->execute([$sender]);
-            $replies[] = [$event['reply_token'], '您好，這裡是 OOO農產接單。請回覆您的店名或客戶代碼（例如：木棉食堂 或 C04），我們會幫您綁定帳號。'];
+            if ($command && $pending && $pending['status'] === 'manual') {
+                $replies[] = [$event['reply_token'], '您的綁定申請已轉交人工確認，無需重複申請。您仍可直接傳送訂單。'];
+                continue;
+            }
+            // 已在等待時只重送說明，保留前一次輸入、錯誤次數與原有期限。
+            if (!$command || !$pending || $pending['expired']) {
+                $db->prepare("INSERT INTO line_customer_pending (sender_code, status, attempts, last_message_id, started_at)
+                    VALUES (?, 'waiting', 0, ?, NOW()) ON DUPLICATE KEY UPDATE status = 'waiting', attempts = 0,
+                    last_message_id = VALUES(last_message_id), last_text = NULL, started_at = NOW()")
+                    ->execute([$sender, $event['message_id']]);
+            }
+            $replies[] = [$event['reply_token'], '您好，這裡是邪惡水果農產公司。請回覆您的店名或客戶代碼（例如：木棉食堂 或 C04），我們會幫您綁定帳號。'];
             continue;
         }
         // 文字訊息
@@ -195,9 +215,12 @@ function lineCustomerWebhook(PDO $db, array $events): array {
             continue;
         }
         $text = trim((string)$event['text']);
-        if (mb_strlen($text, 'UTF-8') > LINE_CUSTOMER_NAME_MAX_CHARS || preg_match('/[\r\n]/', $text)) {
+        if (mb_strlen($text, 'UTF-8') > LINE_CUSTOMER_NAME_MAX_CHARS || preg_match('/[\r\n]/', $text)
+            || in_array($text, ['查詢訂單', '訂購須知', '服務店面'], true)) {
             continue; // 看起來是訂單：照常進接單待辦，繼續等店名。
         }
+        $match = lineCustomerMatch($text, $loadCustomers());
+        if (!$match['customer'] && inboxFilterOrderSignal($text, []) !== null) continue;
         $intercepted[] = $event['message_id'];
         $link = lineCustomerFindLink($db, $sender);
         if ($link) {
@@ -206,7 +229,6 @@ function lineCustomerWebhook(PDO $db, array $events): array {
             $replies[] = [$event['reply_token'], '這個 LINE 帳號已綁定：' . lineCustomerLabel($link) . '。之後直接傳訂單即可。'];
             continue;
         }
-        $match = lineCustomerMatch($text, $loadCustomers());
         $lastText = mb_substr(($pending['last_text'] ? $pending['last_text'] . ' / ' : '') . $text, -200, null, 'UTF-8');
         if ($match['customer']) {
             $customer = $match['customer'];

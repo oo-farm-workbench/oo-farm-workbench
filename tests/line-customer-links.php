@@ -103,6 +103,44 @@ dropLinkTables($db);
 expectLink($status === 200 && ($state['line_links'] ?? null) === [] && ($state['line_link_pending'] ?? null) === [],
     '還沒有對應表的舊資料庫：工作台照常讀取');
 
+// 已是好友且沒有群發活動：主動發起對話，指令不當作店名或訂單。
+$oldFriend = 'U9000000000000000000000000000c009';
+$start = say($oldFriend, 'lc-start', '綁定');
+expectLink(hook([$start]) === 200 && str_contains(replies('tok-lc-start')[0] ?? '', '請回覆您的店名或客戶代碼')
+    && !inInbox($db, 'lc-start'), '沒有等待紀錄的舊好友傳「綁定」收到提示，不進待辦');
+$start['deliveryContext']['isRedelivery'] = true;
+hook([$start]);
+expectLink(count(replies('tok-lc-start')) === 1 && (int)pending($db, $oldFriend)['attempts'] === 0,
+    '重送指令只回一次且不計失敗');
+hook([say($oldFriend, 'lc-short', '菠菜 2 箱')]);
+expectLink(inInbox($db, 'lc-short') && (int)pending($db, $oldFriend)['attempts'] === 0,
+    '等待綁定時短訂單照常收件');
+hook([say($oldFriend, 'lc-ok', '確認'), say($oldFriend, 'lc-prices', '價目表'), say($oldFriend, 'lc-guide', '訂購須知')]);
+expectLink(inInbox($db, 'lc-ok') && count(replies('tok-lc-prices')) === 1 && !replies('tok-lc-guide')
+    && (int)pending($db, $oldFriend)['attempts'] === 0, '確認訂單、查價及選單都不占用綁定嘗試次數');
+hook([say($oldFriend, 'lc-miss', '木棉')]);
+hook([say($oldFriend, 'lc-again', ' 綁定客戶！ ')]);
+expectLink(str_contains(replies('tok-lc-again')[0] ?? '', '請回覆您的店名或客戶代碼')
+    && (int)pending($db, $oldFriend)['attempts'] === 1 && pending($db, $oldFriend)['last_text'] === '木棉',
+    '重複傳綁定客戶只提示，保留既有錯誤次數與店名');
+$db->prepare('UPDATE line_customer_pending SET started_at = NOW() - INTERVAL 25 HOUR WHERE sender_code = ?')
+    ->execute([code($oldFriend)]);
+hook([say($oldFriend, 'lc-restart', '綁定客戶'), say($oldFriend, 'lc-code', 'C04')]);
+expectLink((linkOf($db, $oldFriend)['customer_id'] ?? null) === 'C04'
+    && str_contains(replies('tok-lc-code')[0] ?? '', '已綁定：木棉食堂（C04）')
+    && !inInbox($db, 'lc-code'), '過期後傳「綁定客戶」可重新開始，再回代碼綁定');
+hook([say($oldFriend, 'lc-status', '綁定')]);
+expectLink(str_contains(replies('tok-lc-status')[0] ?? '', '已綁定：木棉食堂（C04）')
+    && !pending($db, $oldFriend) && !inInbox($db, 'lc-status'), '已綁定帳號只回目前狀態');
+hook([say($oldFriend, 'lc-notcmd', '綁定客戶後明天要菠菜兩箱')]);
+expectLink(inInbox($db, 'lc-notcmd'), '包含綁定字樣的訂單不被當成指令');
+$byName = 'U8000000000000000000000000000c008';
+hook([say($byName, 'lc-name-start', '綁定客戶'), say($byName, 'lc-name-reply', '木棉食堂')]);
+expectLink((linkOf($db, $byName)['customer_id'] ?? null) === 'C04'
+    && count(replies('tok-lc-name-start')) === 1 && count(replies('tok-lc-name-reply')) === 1,
+    '無群發邀請也能傳「綁定客戶」後用完整店名綁定，兩步各回一次');
+dropLinkTables($db);
+
 // 加好友 → 回覆店名
 $u1 = 'U1000000000000000000000000000c001';
 expectLink(hook([follow($u1, 'tok-f1')]) === 200, '加好友事件回 200');
@@ -152,6 +190,9 @@ expectLink(str_contains(replies('tok-t4')[0] ?? '', '請再確認'), '對不到�
 hook([say($u4, 'lc-402', 'zzz', 'tok-t4b')]);
 expectLink(str_contains(replies('tok-t4b')[0] ?? '', '已轉交人工確認') && pending($db, $u4)['status'] === 'manual'
     && !linkOf($db, $u4), '連續失敗兩次：回覆已轉交人工確認並結束等待');
+hook([say($u4, 'lc-manual', '綁定客戶')]);
+expectLink(str_contains(replies('tok-lc-manual')[0] ?? '', '人工確認') && pending($db, $u4)['status'] === 'manual'
+    && !inInbox($db, 'lc-manual'), '人工確認中仍回覆狀態，不清除待處理資料');
 hook([say($u4, 'lc-403', '菠菜 2 箱')]);
 expectLink(inInbox($db, 'lc-403') && str_contains(replies('tok-lc-403')[0] ?? '', '目前辨識內容如下'), '轉人工後的訊息照常進接單待辦');
 [, $state] = api();
